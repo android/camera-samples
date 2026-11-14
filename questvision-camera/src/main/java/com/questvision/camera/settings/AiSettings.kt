@@ -17,6 +17,7 @@ package com.questvision.camera.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -145,23 +146,23 @@ class SharedPreferencesAiSettingsStore
         }
 
         override fun save(settings: AiSettings) {
-            preferences
-                .edit()
-                .putString(PRIMARY, settings.primaryModel.id)
-                .putString(ADVANCED, settings.advancedModel.id)
-                .putBoolean(AUTOMATIC, settings.processAutomaticCaptures)
-                .putBoolean(FLEX, settings.flexProcessing)
-                .putString(BUDGET, settings.monthlyBudgetUsd.toString())
-                .putInt(REQUESTS_PER_DAY, settings.requestsPerDay)
-                .putInt(MAX_OUTPUT_TOKENS, settings.maxOutputTokens)
-                .putInt(IMAGE_MAX_DIMENSION, settings.imageMaxDimension)
-                .putBoolean(FIRST_CALL_CONFIRMED, settings.firstCallConfirmed)
-                .putBoolean(AUTO_SEND, settings.autoSendEnabled)
-                .putBoolean(TELEGRAM_ENABLED, settings.telegramEnabled)
-                .putBoolean(TELEGRAM_FRAMING_HINTS, settings.telegramFramingHints)
-                .also { editor ->
-                    settings.telegramChatId?.let { editor.putLong(TELEGRAM_CHAT_ID, it) } ?: editor.remove(TELEGRAM_CHAT_ID)
-                }.apply()
+            preferences.edit {
+                putString(PRIMARY, settings.primaryModel.id)
+                putString(ADVANCED, settings.advancedModel.id)
+                putBoolean(AUTOMATIC, settings.processAutomaticCaptures)
+                putBoolean(FLEX, settings.flexProcessing)
+                putString(BUDGET, settings.monthlyBudgetUsd.toString())
+                putInt(REQUESTS_PER_DAY, settings.requestsPerDay)
+                putInt(MAX_OUTPUT_TOKENS, settings.maxOutputTokens)
+                putInt(IMAGE_MAX_DIMENSION, settings.imageMaxDimension)
+                putBoolean(FIRST_CALL_CONFIRMED, settings.firstCallConfirmed)
+                putBoolean(AUTO_SEND, settings.autoSendEnabled)
+                putBoolean(TELEGRAM_ENABLED, settings.telegramEnabled)
+                putBoolean(TELEGRAM_FRAMING_HINTS, settings.telegramFramingHints)
+                settings.telegramChatId?.let { putLong(TELEGRAM_CHAT_ID, it) } ?: remove(TELEGRAM_CHAT_ID)
+                // Left by earlier versions (the trial build, the per-session limit, the old daily limit).
+                OBSOLETE_KEYS.forEach(::remove)
+            }
         }
 
         private companion object {
@@ -178,6 +179,8 @@ class SharedPreferencesAiSettingsStore
             const val IMAGE_MAX_DIMENSION = "image_max_dimension"
             const val FIRST_CALL_CONFIRMED = "first_call_confirmed"
             const val AUTO_SEND = "auto_send_enabled"
+            val OBSOLETE_KEYS =
+                listOf("requests_per_day", "analyses_per_session", "auto_trial_armed", "auto_trial_id", "auto_trial_started_at")
             const val TELEGRAM_ENABLED = "telegram_enabled"
             const val TELEGRAM_CHAT_ID = "telegram_chat_id"
             const val TELEGRAM_FRAMING_HINTS = "telegram_framing_hints"

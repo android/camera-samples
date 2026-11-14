@@ -1,4 +1,5 @@
 [versions]
+exifinterface = "1.4.2"
 agp = "9.2.1"
 cameraCore = "1.6.1"
 lifecycleRuntimeCompose = "2.11.0"
@@ -31,6 +32,7 @@ mlkitTextRecognition = "16.0.1"
 room = "2.8.5"
 
 [libraries]
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cameraCore" }
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "cameraCore" }
 androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "cameraCore" }

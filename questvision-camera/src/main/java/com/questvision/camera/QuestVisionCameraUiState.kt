@@ -64,6 +64,12 @@ enum class Notice {
     /** Little free storage: monitoring paused before a capture could fail. */
     STORAGE_LOW,
 
+    /** Monitoring paused itself: the phone is overheating. */
+    DEVICE_HOT,
+
+    /** Monitoring paused itself: low battery, not charging. */
+    BATTERY_LOW,
+
     /** "Discard" was refused: the AI is analyzing this question. */
     DISCARD_REFUSED,
 
@@ -73,6 +79,15 @@ enum class Notice {
     /** A manual cleanup removed [QuestVisionCameraUiState.Previewing.cleanedCount] pending captures. */
     PENDING_CLEANED,
 }
+
+/** What the phone reports about its own state, checked while monitoring. */
+data class DeviceCondition(
+    /** `PowerManager.THERMAL_STATUS_*` (0 when unknown, before Android 10). */
+    val thermalStatus: Int,
+    /** Battery charge in percent; null when unknown. */
+    val batteryPercent: Int?,
+    val charging: Boolean,
+)
 
 /** What a session with real automatic requests may do, shown before the user consents. */
 data class RealSessionTerms(

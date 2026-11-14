@@ -26,6 +26,8 @@ import com.questvision.camera.data.QuestionEntity
 import com.questvision.camera.data.QuestionRepository
 import com.questvision.camera.recognition.OcrScreens
 import com.questvision.camera.settings.AiSettings
+import com.questvision.camera.telegram.FramingHints
+import com.questvision.camera.telegram.SendingPause
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -69,12 +71,20 @@ class AutoSendTest {
         repository,
         settings,
         SettingsAutoSendPolicy(settings),
+        object : FramingHints {
+            override fun report(hint: FramingHint?) = Unit
+
+            override fun reportPaused(reason: SendingPause) {
+                paused += reason
+            }
+        },
     ).apply {
         attach(scope)
         startSession(id, consented)
     }
 
     private var sequence = 0
+    private val paused = mutableListOf<SendingPause>()
 
     /** A new automatic capture of question [number] (1–3) in session [id], PENDING with its OCR text. */
     private suspend fun question(
@@ -116,6 +126,7 @@ class AutoSendTest {
 
             assertEquals(3, client.calls)
             assertEquals(AutoPauseReason.DAILY_LIMIT, first.state.value.pauseReason)
+            assertEquals(listOf(SendingPause.DAILY_LIMIT), paused)
             assertEquals(AiStatus.PENDING, dao.question(fourth.id)!!.aiStatus)
 
             first.endSession()

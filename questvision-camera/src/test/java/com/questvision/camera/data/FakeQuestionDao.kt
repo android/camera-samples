@@ -15,6 +15,7 @@
  */
 package com.questvision.camera.data
 
+import com.questvision.camera.CaptureOrigin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -138,6 +139,28 @@ internal class FakeQuestionDao : QuestionDao {
             updatedAt = answeredAt,
         )
     }
+
+    override suspend fun reclaimTelegram(
+        id: String,
+        updatedAt: Long,
+    ): Int {
+        val row =
+            questions.firstOrNull { it.id == id && it.telegramStatus in setOf(TelegramStatus.FAILED, TelegramStatus.UNKNOWN) } ?: return 0
+        return change(row.id) { it.copy(telegramStatus = TelegramStatus.PENDING, updatedAt = updatedAt) }
+    }
+
+    override suspend fun interruptPendingTelegram(updatedAt: Long): Int {
+        val ids = questions.filter { it.telegramStatus == TelegramStatus.PENDING }.map { it.id }
+        ids.forEach { id -> change(id) { it.copy(telegramStatus = TelegramStatus.UNKNOWN, updatedAt = updatedAt) } }
+        return ids.size
+    }
+
+    override suspend fun stalePending(before: Long) =
+        questions
+            .filter {
+                it.aiStatus == AiStatus.PENDING && it.origin == CaptureOrigin.AUTOMATIC && it.capturedAt < before &&
+                    !it.imagePath.startsWith("kept/")
+            }.map { QuestionImageRef(it.id, it.imagePath) }
 
     override suspend fun claimTelegram(
         id: String,

@@ -46,3 +46,8 @@ proguard-project.txt
 .codeium/
 .cline/
 .anthropic/
+
+# Release signing: the keystore and its passwords stay on this machine (back them up elsewhere).
+keystore.properties
+*.jks
+*.keystore

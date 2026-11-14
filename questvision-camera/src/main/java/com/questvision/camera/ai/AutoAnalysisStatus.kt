@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -99,11 +100,11 @@ private fun phaseLabel(state: AutoAnalysisState): String =
         }
 
         !state.realRequestsAllowed -> {
-            stringResource(R.string.questvision_auto_disabled, state.awaitingAuthorization)
+            pluralStringResource(R.plurals.questvision_auto_disabled, state.awaitingAuthorization, state.awaitingAuthorization)
         }
 
         state.phase == AutoPhase.ANALYZING -> {
-            stringResource(R.string.questvision_auto_analyzing, state.queued)
+            pluralStringResource(R.plurals.questvision_auto_analyzing, state.queued, state.queued)
         }
 
         state.phase == AutoPhase.WAITING -> {

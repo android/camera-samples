@@ -142,7 +142,7 @@ fun CaptureHistory(
                     ),
             )
         }
-        HistoryNote(text = stringResource(R.string.questvision_history_retention, MAX_RECENT_CAPTURES))
+        HistoryNote(text = pluralStringResource(R.plurals.questvision_history_retention, MAX_RECENT_CAPTURES, MAX_RECENT_CAPTURES))
 
         if (entries.isEmpty()) {
             Box(

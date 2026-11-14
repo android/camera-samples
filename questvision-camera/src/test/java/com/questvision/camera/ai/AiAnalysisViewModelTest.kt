@@ -25,10 +25,12 @@ import com.questvision.camera.data.DirectTransactions
 import com.questvision.camera.data.FakeAiRequestDao
 import com.questvision.camera.data.FakeQuestionDao
 import com.questvision.camera.data.QuestionRepository
+import com.questvision.camera.data.TelegramStatus
 import com.questvision.camera.recognition.OcrScreens
 import com.questvision.camera.recognition.RecognizedText
 import com.questvision.camera.recognition.TextRecognitionEngine
 import com.questvision.camera.settings.AiSettings
+import com.questvision.camera.telegram.TelegramResend
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -249,5 +251,35 @@ class AiAnalysisViewModelTest {
             assertFalse(panel.uiState.value.recorded)
             assertFalse(panel.uiState.value.canAnalyze)
             assertEquals(0, client.calls)
+        }
+
+    // An answer that didn't reach Telegram can be sent again from the panel; a sent one can't.
+    @Test
+    fun aFailedTelegramDelivery_canBeResent() =
+        runTest(dispatcher) {
+            val file = storedQuestion()
+            val id = repository.question(file)!!.id
+            analyzer.analyze(id, AnalysisMode.TEXT)
+            repository.claimTelegram(id)
+            repository.finishTelegram(id, TelegramStatus.FAILED)
+            val resent = mutableListOf<String>()
+            val telegram =
+                object : TelegramResend {
+                    override suspend fun resend(questionId: String): TelegramStatus {
+                        resent += questionId
+                        repository.finishTelegram(questionId, TelegramStatus.SENT)
+                        return TelegramStatus.SENT
+                    }
+                }
+            val viewModel = AiAnalysisViewModel(analyzer, repository, settings, telegram)
+            viewModel.select(file)
+            assertEquals(TelegramStatus.FAILED, viewModel.uiState.value.telegramStatus)
+            assertTrue(viewModel.uiState.value.canResendTelegram)
+
+            viewModel.resendTelegram()
+
+            assertEquals(listOf(id), resent)
+            assertEquals(TelegramStatus.SENT, viewModel.uiState.value.telegramStatus)
+            assertFalse(viewModel.uiState.value.canResendTelegram)
         }
 }

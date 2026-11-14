@@ -141,6 +141,27 @@ interface QuestionDao {
         updatedAt: Long,
     ): Int
 
+    /** FAILED or UNKNOWN → PENDING, for the user's "resend"; 0 when it is in any other state. */
+    @Query(
+        "UPDATE questions SET telegram_status = 'PENDING', updated_at = :updatedAt " +
+            "WHERE id = :id AND telegram_status IN ('FAILED', 'UNKNOWN')",
+    )
+    suspend fun reclaimTelegram(
+        id: String,
+        updatedAt: Long,
+    ): Int
+
+    /** At start-up nothing is being sent: a delivery left PENDING by a crash may or may not have arrived. */
+    @Query("UPDATE questions SET telegram_status = 'UNKNOWN', updated_at = :updatedAt WHERE telegram_status = 'PENDING'")
+    suspend fun interruptPendingTelegram(updatedAt: Long): Int
+
+    /** Automatic captures still PENDING (never sent: incomplete, or captured while sending was off) taken before [before]. */
+    @Query(
+        "SELECT id, image_path FROM questions WHERE ai_status = 'PENDING' AND origin = 'AUTOMATIC' " +
+            "AND captured_at < :before AND image_path NOT LIKE 'kept/%'",
+    )
+    suspend fun stalePending(before: Long): List<QuestionImageRef>
+
     @Query("UPDATE questions SET telegram_status = :status, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateTelegramStatus(
         id: String,

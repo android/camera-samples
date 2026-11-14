@@ -44,7 +44,10 @@
     <string name="questvision_history_unlabeled">Earlier</string>
     <string name="questvision_history_preserved">Kept</string>
     <string name="questvision_history_session_stats">Session %1$s · changes %2$d · photos %3$d · new %4$d · repeated %5$d · unreadable %6$d · failed %7$d</string>
-    <string name="questvision_history_retention">Only the %1$d newest captures not kept are stored, plus those waiting for or analyzed by the AI; open one and tap Keep to preserve it.</string>
+    <plurals name="questvision_history_retention">
+        <item quantity="one">Only the %1$d newest captures not kept are stored, plus those waiting for or analyzed by the AI; open one and tap Keep to preserve it.</item>
+        <item quantity="other">Only the %1$d newest captures not kept are stored, plus those waiting for or analyzed by the AI; open one and tap Keep to preserve it.</item>
+    </plurals>
     <plurals name="questvision_history_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
@@ -143,8 +146,14 @@
     <string name="questvision_incomplete_saved">Incomplete question — kept, not sent; waiting for a better capture</string>
     <string name="questvision_auto_idle">AI: idle</string>
     <string name="questvision_auto_waiting">AI: waiting for complete questions</string>
-    <string name="questvision_auto_analyzing">AI: analyzing… (%1$d queued)</string>
-    <string name="questvision_auto_disabled">Automatic sending is off in the settings: %1$d question(s) ready for Analyze</string>
+    <plurals name="questvision_auto_analyzing">
+        <item quantity="one">AI: analyzing… (%1$d queued)</item>
+        <item quantity="other">AI: analyzing… (%1$d queued)</item>
+    </plurals>
+    <plurals name="questvision_auto_disabled">
+        <item quantity="one">Automatic sending is off in the settings: %1$d question ready for Analyze</item>
+        <item quantity="other">Automatic sending is off in the settings: %1$d questions ready for Analyze</item>
+    </plurals>
     <string name="questvision_auto_paused">AI: paused</string>
     <string name="questvision_auto_paused_session_limit">AI paused: session limit reached. Capturing goes on; sending resumes only in a new session</string>
     <string name="questvision_auto_paused_daily_limit">AI paused: 24-hour limit reached. Capturing goes on; sending resumes only in a new session</string>
@@ -194,7 +203,10 @@
     <string name="questvision_auto_paused_unknown_cost">AI paused: a request\'s cost could not be computed. Capturing goes on</string>
     <string name="questvision_auto_paused_not_authorized">Capture only: real sending was not authorized for this session</string>
     <string name="questvision_real_session_title">Start a session with real sending?</string>
-    <string name="questvision_real_session_text">Each new, complete question of this session will be sent to OpenAI (%1$s) on its own, with no confirmation per question, and uses credits. %2$d requests left in the last 24 hours. Captures from earlier sessions are never sent. Sending stops for the rest of the session on a lost connection, a key or credit error, the daily limit, or an unknown cost; capturing goes on.</string>
+    <plurals name="questvision_real_session_text">
+        <item quantity="one">Each new, complete question of this session will be sent to OpenAI (%1$s) on its own, with no confirmation per question, and uses credits. %2$d request left in the last 24 hours. Captures from earlier sessions are never sent. Sending stops for the rest of the session on a lost connection, a key or credit error, the daily limit, or an unknown cost; capturing goes on.</item>
+        <item quantity="other">Each new, complete question of this session will be sent to OpenAI (%1$s) on its own, with no confirmation per question, and uses credits. %2$d requests left in the last 24 hours. Captures from earlier sessions are never sent. Sending stops for the rest of the session on a lost connection, a key or credit error, the daily limit, or an unknown cost; capturing goes on.</item>
+    </plurals>
     <string name="questvision_real_session_confirm">Start with real sending</string>
     <string name="questvision_telegram_header">Telegram</string>
     <string name="questvision_telegram_how_to">Sends each new answer to your Telegram. In Telegram, create a bot with @BotFather and paste its token below; then send /start to your bot and tap Detect chat.</string>
@@ -242,5 +254,28 @@
     <string name="questvision_framing_unstable">unstable: tap the text</string>
     <string name="questvision_settings_auto_send_header">Automatic sending</string>
     <string name="questvision_settings_auto_send">Analyze questions on its own</string>
-    <string name="questvision_settings_auto_send_notice">When on, each monitoring session, after you confirm once when starting it, sends each new complete question to OpenAI on its own, with no taps, and the answer goes to Telegram. Up to %1$d requests per 24 hours (limit above). It stops by itself on a key or credit error, a lost connection or an unknown cost. Questions already analyzed and captures from earlier sessions are never sent. Off by default.</string>
+    <plurals name="questvision_settings_auto_send_notice">
+        <item quantity="one">When on, each monitoring session, after you confirm once when starting it, sends each new complete question to OpenAI on its own, with no taps, and the answer goes to Telegram. Up to %1$d requests per 24 hours (limit above). It stops by itself on a key or credit error, a lost connection or an unknown cost. Questions already analyzed and captures from earlier sessions are never sent. Off by default.</item>
+        <item quantity="other">When on, each monitoring session, after you confirm once when starting it, sends each new complete question to OpenAI on its own, with no taps, and the answer goes to Telegram. Up to %1$d requests per 24 hours (limit above). It stops by itself on a key or credit error, a lost connection or an unknown cost. Questions already analyzed and captures from earlier sessions are never sent. Off by default.</item>
+    </plurals>
+    <string name="questvision_not_sent">Question %1$d: not sent — %2$s</string>
+    <string name="questvision_not_sent_cut">cut off in the photo</string>
+    <string name="questvision_not_sent_no_alternatives">alternatives not recognized</string>
+    <string name="questvision_not_sent_sequence">alternatives incomplete</string>
+    <string name="questvision_not_sent_illegible">text not legible</string>
+    <string name="questvision_not_sent_no_statement">statement not found</string>
+    <string name="questvision_not_sent_no_start">start of the question not found</string>
+    <string name="questvision_paused_daily_limit">QuestVision: sending paused — daily limit reached. Capturing goes on.</string>
+    <string name="questvision_paused_api_error">QuestVision: sending paused — OpenAI error (key or credit). Capturing goes on.</string>
+    <string name="questvision_paused_connection">QuestVision: sending paused — no connection. Capturing goes on.</string>
+    <string name="questvision_paused_unknown_cost">QuestVision: sending paused — unknown cost. Capturing goes on.</string>
+    <string name="questvision_paused_no_key">QuestVision: sending paused — no OpenAI key. Capturing goes on.</string>
+    <string name="questvision_paused_device_hot">QuestVision: monitoring paused — the phone is hot. Let it cool down and resume in the app.</string>
+    <string name="questvision_paused_battery_low">QuestVision: monitoring paused — low battery. Plug in the charger and resume in the app.</string>
+    <string name="questvision_device_hot">Monitoring paused: the phone is hot. Let it cool down and resume</string>
+    <string name="questvision_battery_low">Monitoring paused: low battery. Plug in the charger and resume</string>
+    <string name="questvision_ai_telegram_sent">Sent to Telegram</string>
+    <string name="questvision_ai_telegram_failed">Didn\'t reach Telegram</string>
+    <string name="questvision_ai_telegram_unknown">No confirmation from Telegram (it may have arrived)</string>
+    <string name="questvision_ai_telegram_resend">Resend to Telegram</string>
 </resources>

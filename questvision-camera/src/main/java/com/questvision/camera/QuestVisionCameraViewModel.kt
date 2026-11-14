@@ -19,6 +19,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.questvision.camera.ai.AssessmentIssue
 import com.questvision.camera.ai.AutoAnalysisCoordinator
 import com.questvision.camera.ai.FramingHint
 import com.questvision.camera.ai.QuestionAssessment
@@ -42,6 +43,7 @@ import com.questvision.camera.recognition.TextFingerprint
 import com.questvision.camera.recognition.TextRecognitionEngine
 import com.questvision.camera.recognition.TextVerdict
 import com.questvision.camera.telegram.FramingHints
+import com.questvision.camera.telegram.SendingPause
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -63,6 +65,23 @@ private const val OCR_TAG = "QuestVisionOcr"
 
 /** How often the free storage is checked while monitoring. */
 private const val ROOM_CHECK_INTERVAL_MS = 5_000L
+
+/** `PowerManager.THERMAL_STATUS_SEVERE`: the system is already throttling hard. */
+private const val THERMAL_STATUS_SEVERE = 3
+
+/** Unplugged at this charge or less, monitoring pauses. */
+private const val LOW_BATTERY_PERCENT = 15
+
+/** The reason told to the user when a question isn't sent, most actionable first. */
+private val NOT_SENT_PRIORITY =
+    listOf(
+        AssessmentIssue.POSSIBLY_CUT,
+        AssessmentIssue.NO_ALTERNATIVES,
+        AssessmentIssue.ALTERNATIVES_OUT_OF_SEQUENCE,
+        AssessmentIssue.LOW_CONFIDENCE,
+        AssessmentIssue.NO_STATEMENT,
+        AssessmentIssue.NO_QUESTION_START,
+    )
 
 /** Monitoring this long without the image holding still sends a framing tip. */
 private const val UNSETTLED_TIP_MS = 15_000L
@@ -138,6 +157,7 @@ class QuestVisionCameraViewModel
                 val report = questionRepository.reconcile()
                 Log.i(DETECTION_TAG, "database reconciled: $report")
                 questionRepository.prune()
+                questionRepository.pruneStalePending()
                 _uiState.value = previewingState()
             }
         }
@@ -203,6 +223,25 @@ class QuestVisionCameraViewModel
                     autoAnalysis.startSession(label, consented)
                 }
             }
+
+        /**
+         * Pauses monitoring (and sending) when the phone overheats or runs low on battery unplugged,
+         * and tells the user on Telegram: they are at the computer, not looking at the phone. It
+         * resumes only by the user's hand.
+         */
+        fun onDeviceCondition(condition: DeviceCondition) {
+            if (!monitoringSession.state.isAnalyzing) return
+            val battery = condition.batteryPercent
+            val reason =
+                when {
+                    condition.thermalStatus >= THERMAL_STATUS_SEVERE -> SendingPause.DEVICE_HOT
+                    battery != null && battery <= LOW_BATTERY_PERCENT && !condition.charging -> SendingPause.BATTERY_LOW
+                    else -> return
+                }
+            pauseMonitoring()
+            notify(if (reason == SendingPause.DEVICE_HOT) Notice.DEVICE_HOT else Notice.BATTERY_LOW)
+            framing.reportPaused(reason)
+        }
 
         fun pauseMonitoring() =
             updateMonitoring {
@@ -523,7 +562,10 @@ class QuestVisionCameraViewModel
                         notify(Notice.AUTO_CAPTURE_SAVED)
                         autoAnalysis.submit(row, assessment)
                     } else {
-                        recognized?.let { framingHint(it, assessment) }?.let(framing::report)
+                        val hint = recognized?.let { framingHint(it, assessment) }
+                        val number = assessment.questionNumber
+                        val issue = NOT_SENT_PRIORITY.firstOrNull { it in assessment.issues }
+                        if (number != null && issue != null) framing.reportNotSent(number, issue, hint) else hint?.let(framing::report)
                         notify(Notice.INCOMPLETE_SAVED)
                         autoAnalysis.reportIncomplete(assessment)
                     }

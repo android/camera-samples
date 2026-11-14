@@ -217,6 +217,22 @@ class QuestionRepository internal constructor(
 
     suspend fun question(id: String): QuestionEntity? = serialized { dao.question(id) }
 
+    /** Claims a failed or unanswered Telegram delivery of [id] again, for the user's "resend". */
+    suspend fun reclaimTelegram(id: String): Boolean = serialized { dao.reclaimTelegram(id, clock()) == 1 }
+
+    /**
+     * Deletes automatic captures that stayed PENDING for [STALE_PENDING_MS] (incomplete photos, or taken
+     * while sending was off): their session is long over, so they would never be sent. Answered,
+     * manual and kept captures are never touched. Returns how many were removed.
+     */
+    suspend fun pruneStalePending(): Int =
+        serialized {
+            val stale = dao.stalePending(clock() - STALE_PENDING_MS)
+            stale.forEach { captures.delete(captures.resolve(it.imagePath)) }
+            if (stale.isNotEmpty()) dao.deleteByImagePaths(stale.map { it.imagePath })
+            stale.size
+        }
+
     /** Claims [id]'s Telegram delivery, so it is sent at most once; false when it already was claimed. */
     suspend fun claimTelegram(id: String): Boolean = serialized { dao.claimTelegram(id, clock()) == 1 }
 
@@ -327,9 +343,6 @@ class QuestionRepository internal constructor(
                 }
             }
         }
-
-    /** Requests started at or after [since], whatever their outcome (unknown ones included). */
-    suspend fun aiRequestsSince(since: Long): Int = serialized { requests.countSince(since) }
 
     /** Requests started in the last [AI_LIMIT_WINDOW_MS], whatever their outcome. */
     suspend fun aiRequestsInLimitWindow(): Int = serialized { requests.countSince(clock() - AI_LIMIT_WINDOW_MS) }
@@ -461,6 +474,7 @@ class QuestionRepository internal constructor(
             transactions.inTransaction {
                 val now = clock()
                 requests.interruptAllSent(now)
+                dao.interruptPendingTelegram(now)
                 dao.failAllProcessing(INTERRUPTED_ERROR, now)
             }
         aiRecovered = true
@@ -546,6 +560,9 @@ class QuestionRepository internal constructor(
 
 /** The OCR text as plain lines, as stored in the database. */
 internal fun plainText(text: RecognizedText): String = text.lines.joinToString("\n") { line -> line.joinToString(" ") { it.text } }
+
+/** How long an unsent automatic capture is kept (see [QuestionRepository.pruneStalePending]). */
+internal const val STALE_PENDING_MS = 7L * 24 * 60 * 60 * 1000
 
 /** "Questão 3", "QUESTÃO Nº 03", and OCR variants of the "ã" ("Questāo", "Questao", "Questáo"). */
 internal val QUESTION_NUMBER = Regex("""^\s*quest[aãâáàäāAÃÂÁÀÄĀ]o\s*(?:n[º°o.]?\s*)?(\d{1,3})(?!\d)""", RegexOption.IGNORE_CASE)

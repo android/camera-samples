@@ -85,6 +85,8 @@ dependencies {
 
     // On-device OCR (bundled Latin model: works offline, nothing leaves the phone).
     implementation(libs.mlkit.text.recognition)
+    // EXIF orientation of the photos (the platform class has known bugs on older Android versions).
+    implementation(libs.androidx.exifinterface)
 
     // Local persistence of questions and processing state (SQLite in the app's private storage).
     implementation(libs.androidx.room.runtime)

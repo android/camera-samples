@@ -15,6 +15,7 @@
  */
 package com.questvision.camera.telegram
 
+import com.questvision.camera.ai.AssessmentIssue
 import com.questvision.camera.ai.FramingHint
 
 /** A syntactically valid, fake token: never a real one. */
@@ -61,4 +62,11 @@ internal object FakeTelegramTexts : TelegramTexts {
     override val test = "teste"
 
     override fun framing(hint: FramingHint) = "Enquadramento\n${hint.name}"
+
+    override fun notSent(
+        number: Int,
+        issue: AssessmentIssue,
+    ) = "Questão $number: não enviada — ${issue.name}"
+
+    override fun paused(reason: SendingPause) = "pausado — ${reason.name}"
 }

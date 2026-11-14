@@ -53,6 +53,7 @@ import com.android.camera.coreui.overlay.SettingsRow
 import com.questvision.camera.R
 import com.questvision.camera.data.AiStatus
 import com.questvision.camera.data.AnalysisMode
+import com.questvision.camera.data.TelegramStatus
 import java.io.File
 import java.util.Locale
 
@@ -128,6 +129,7 @@ private fun AnalysisContent(
     if (state.busyElsewhere) Note(text = stringResource(R.string.questvision_ai_busy_elsewhere))
 
     state.answer?.let { AnswerCard(answer = it, model = state.answeredWith) }
+    if (state.answer != null) TelegramDelivery(state = state, onResend = viewModel::resendTelegram)
 
     state.lastRequest?.let { request ->
         Note(
@@ -371,3 +373,34 @@ private fun rejectionLabel(reason: AnalysisRejection): String =
             AnalysisRejection.ANOTHER_IN_PROGRESS -> R.string.questvision_ai_reject_busy
         },
     )
+
+/** Whether the answer reached Telegram, and a way to send it again when it didn't. */
+@Composable
+private fun TelegramDelivery(
+    state: AiAnalysisUiState,
+    onResend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label =
+        when (state.telegramStatus) {
+            TelegramStatus.SENT -> R.string.questvision_ai_telegram_sent
+            TelegramStatus.FAILED -> R.string.questvision_ai_telegram_failed
+            TelegramStatus.UNKNOWN -> R.string.questvision_ai_telegram_unknown
+            TelegramStatus.NOT_REQUESTED, TelegramStatus.PENDING -> return
+        }
+    Row(
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Note(
+            text = stringResource(label),
+            color = if (state.telegramStatus == TelegramStatus.SENT) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.error,
+        )
+        if (state.canResendTelegram || state.resending) {
+            OutlinedButton(onClick = onResend, enabled = state.canResendTelegram) {
+                Text(stringResource(R.string.questvision_ai_telegram_resend))
+            }
+        }
+    }
+}

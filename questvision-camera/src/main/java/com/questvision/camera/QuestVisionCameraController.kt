@@ -16,6 +16,11 @@
 package com.questvision.camera
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.Camera
@@ -292,6 +297,22 @@ class QuestVisionCameraController(
         if (boundCamera.cameraInfo.isFocusMeteringSupported(action)) {
             boundCamera.cameraControl.startFocusAndMetering(action)
         }
+    }
+
+    /** Temperature and battery, for the monitoring guard (see [QuestVisionCameraViewModel.onDeviceCondition]). */
+    fun deviceCondition(): DeviceCondition {
+        val thermal =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appContext.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: 0
+            } else {
+                0
+            }
+        // The battery broadcast is sticky: reading it registers nothing.
+        val battery = appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        return DeviceCondition(thermal, if (level >= 0 && scale > 0) level * 100 / scale else null, plugged)
     }
 
     fun closeCamera() {

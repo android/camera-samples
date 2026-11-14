@@ -19,6 +19,7 @@ import android.content.Context
 import com.questvision.camera.R
 import com.questvision.camera.ai.AiAnswer
 import com.questvision.camera.ai.AnswerType
+import com.questvision.camera.ai.AssessmentIssue
 import com.questvision.camera.ai.FramingHint
 import com.questvision.camera.ai.alternativeText
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -41,6 +42,15 @@ interface TelegramTexts {
 
     /** "Enquadramento" on the first line, the short tip on the second. */
     fun framing(hint: FramingHint): String
+
+    /** "Questão 1: não enviada — cortada na foto". */
+    fun notSent(
+        number: Int,
+        issue: AssessmentIssue,
+    ): String
+
+    /** "QuestVision: envio pausado — limite diário atingido…". */
+    fun paused(reason: SendingPause): String
 }
 
 class ResourceTelegramTexts
@@ -75,6 +85,36 @@ class ResourceTelegramTexts
                     FramingHint.UNSTABLE -> R.string.questvision_framing_unstable
                 }
             return context.getString(R.string.questvision_framing_title) + "\n" + context.getString(tip)
+        }
+
+        override fun notSent(
+            number: Int,
+            issue: AssessmentIssue,
+        ): String {
+            val why =
+                when (issue) {
+                    AssessmentIssue.POSSIBLY_CUT -> R.string.questvision_not_sent_cut
+                    AssessmentIssue.NO_ALTERNATIVES -> R.string.questvision_not_sent_no_alternatives
+                    AssessmentIssue.ALTERNATIVES_OUT_OF_SEQUENCE -> R.string.questvision_not_sent_sequence
+                    AssessmentIssue.LOW_CONFIDENCE -> R.string.questvision_not_sent_illegible
+                    AssessmentIssue.NO_STATEMENT -> R.string.questvision_not_sent_no_statement
+                    AssessmentIssue.NO_QUESTION_START -> R.string.questvision_not_sent_no_start
+                }
+            return context.getString(R.string.questvision_not_sent, number, context.getString(why))
+        }
+
+        override fun paused(reason: SendingPause): String {
+            val why =
+                when (reason) {
+                    SendingPause.DAILY_LIMIT -> R.string.questvision_paused_daily_limit
+                    SendingPause.API_ERROR -> R.string.questvision_paused_api_error
+                    SendingPause.CONNECTION -> R.string.questvision_paused_connection
+                    SendingPause.UNKNOWN_COST -> R.string.questvision_paused_unknown_cost
+                    SendingPause.NO_KEY -> R.string.questvision_paused_no_key
+                    SendingPause.DEVICE_HOT -> R.string.questvision_paused_device_hot
+                    SendingPause.BATTERY_LOW -> R.string.questvision_paused_battery_low
+                }
+            return context.getString(why)
         }
     }
 

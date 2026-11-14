@@ -19,8 +19,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
 import android.util.LruCache
+import androidx.exifinterface.media.ExifInterface
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +37,7 @@ private const val KEPT_DIRECTORY = "kept"
 private const val CAPTURE_EXTENSION = "jpg"
 
 /** Unpreserved captures beyond this many (newest first) are deleted. Preserved ones are never pruned. */
-internal const val MAX_RECENT_CAPTURES = 20
+internal const val MAX_RECENT_CAPTURES = 100
 
 /** Free space below which automatic capturing pauses (about 100 photos of the M52). */
 internal const val MIN_FREE_BYTES = 300L * 1024 * 1024

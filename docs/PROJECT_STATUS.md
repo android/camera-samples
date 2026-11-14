@@ -2785,6 +2785,110 @@ só na variante de teste, 3 no total").
   numa borda lateral, a dica passa a ser "vire ← esquerda" ou "vire → direita". JVM 320/320. Ainda
   não instalada no aparelho.
 
+## 3u. Alternativas sem letra (site de prova real, 2026-11-14, não commitada)
+
+**Problema relatado pelo usuário:** questões que não chegaram ao Telegram.
+
+- **Diagnóstico:**
+  - houve uma única sessão depois de 05/11 (`20261110-222535`), com 1 captura de uma prova real
+    ("LINGUAGEM ORIENTADA A OBJETOS – Questão 1");
+  - as alternativas aparecem como caixas clicáveis **sem letra**;
+  - a avaliação concluiu `NO_ALTERNATIVES`: a captura ficou PENDING, nenhuma requisição foi feita e
+    nada foi enviado ao Telegram.
+
+**Correção (`QuestionAssessment.kt`):**
+
+- **`withLettersForUnlabeledAlternatives`:**
+  - abaixo de um título "Questão N", na coluna do título, a sequência final de 3 a 6 linhas curtas
+    (no máximo 14 palavras, sem ":" ou "?" no fim), espaçadas por pelo menos 2,5 alturas de linha e
+    de forma regular (fator 1,5), é tratada como alternativas;
+  - recebem A, B, C… na ordem da tela;
+  - pedaços de uma mesma linha que o ML Kit separou são unidos antes;
+  - não age se a tela já tem alternativas com rótulo.
+- **`readingOrder` / `rowsOf`:** de cima para baixo e, na mesma linha, da esquerda para a direita.
+- **Linhas centralizadas:** uma linha entre o início e o fim da coluna que começa sobre o texto
+  ("É correto o que se afirma em:") entra na questão. Linhas que só encostam na coluna (barra
+  lateral) continuam fora, e o recorte é recusado, como antes.
+- **Pedaço da mesma linha:** passa a ser continuação da alternativa (`lastContinuation`).
+
+**Verificação:**
+
+- **JVM 322/322:** `QuestionOrderTest` cobre a geometria real da foto (caixa partida, frase
+  centralizada, ordem do ML Kit), exige as 5 alternativas com a letra certa e cobre os casos
+  negativos (sem título, 2 caixas, espaçamento irregular).
+- **Diagnóstico com 25 fotos reais no M52:**
+  - a foto de 10/11 passou a ser válida, com 5 alternativas (A–E);
+  - as outras 24 mantiveram exatamente as decisões anteriores.
+- **Instrumentados:** 36/36.
+- **Instalada com `install -r`** em 2026-11-14.
+
+**Retenção:** a foto manual `capture_20261026_144714_119_manual.jpg` (NOT_REQUESTED) foi removida
+pela retenção normal do app, que mantém as 20 capturas mais recentes não protegidas. Isso aconteceu
+quando as capturas de 10/11 chegaram, e não pela instalação. A foto está em todos os backups desde
+2026-10-28.
+
+## 3v. Auditoria e melhorias (2026-11-14, não commitada)
+
+**Auditoria:**
+
+- **Testes e análise:** JVM 322/322, instrumentados 36/36, diagnóstico de 25 fotos reais sem
+  regressão. Lint sem erros (12 avisos de estilo) e `spotlessCheck` ✅.
+- **Segurança:**
+  - logs só com métricas;
+  - logcat do aparelho sem chave, token ou URL do bot;
+  - chave e token cifrados em chaves separadas do Keystore;
+  - tela de configurações protegida contra captura.
+- **Dados:** banco íntegro, 80 linhas iguais a 80 arquivos, nada preso em PROCESSING, SENT ou
+  PENDING.
+- **Código morto removido:** `aiRequestsSince`.
+
+**Melhorias pedidas pelo usuário ("faça todas as correções"):**
+
+1. **Questão vista mas não enviada:**
+   - o usuário recebe no Telegram "Questão N: não enviada — motivo" (cortada na foto, alternativas
+     não reconhecidas, alternativas incompletas, texto ilegível, enunciado ou início não encontrado);
+   - a dica de enquadramento vai junto quando as dicas estão ligadas;
+   - mesma frequência das dicas;
+   - só para questões com número, porque outras telas não são questões.
+2. **Pausas avisadas no Telegram** (limite diário, erro da OpenAI, conexão, custo desconhecido,
+   chave ausente), sempre e na hora.
+3. **Telegram com novas tentativas:**
+   - perda de conexão, limite de envio ou erro do servidor geram novas tentativas após 5 s e 20 s;
+     uma duplicata não custa nada;
+   - um envio interrompido por o app fechar vira UNKNOWN na abertura seguinte;
+   - "Reenviar ao Telegram" no painel da captura para FAILED ou UNKNOWN (`TelegramResend`).
+4. **Temperatura e bateria:**
+   - a cada 30 s de monitoramento, o controller lê o estado térmico (Android 10+) e a bateria;
+   - em `THERMAL_STATUS_SEVERE`, ou com 15 % ou menos sem carregador, o monitoramento pausa, o app
+     avisa na tela e no Telegram, e só retoma pela mão do usuário.
+5. **Pendentes antigas:** capturas automáticas PENDING com mais de 7 dias são apagadas na abertura
+   (`pruneStalePending`). Respondidas, manuais e guardadas nunca são apagadas. Na primeira abertura
+   após a instalação são 50, todas no backup `2026-11-14-antes-das-melhorias` (86 arquivos, SHA-256).
+6. **Retenção:** de 20 para 100 capturas não protegidas.
+7. **Lint:**
+   - `androidx.exifinterface` (dependência explícita 1.4.2, já usada pelo CameraX);
+   - plurais nas 5 mensagens com contagem;
+   - KTX (`SharedPreferences.edit`, `Bitmap.scale`).
+   - Resta 1 aviso informativo (`UsableSpace`).
+8. **Preferências obsoletas** (versão de teste, limite por sessão, limite diário antigo) são
+   removidas ao salvar as configurações.
+9. **Versão final:** o `:app` assina o release com um `keystore.properties` local se existir.
+   `keystore.properties`, `*.jks` e `*.keystore` estão no `.gitignore`. Nenhuma chave foi gerada.
+
+**Testes:** JVM 331/331. São 9 novos:
+
+- novas tentativas no Telegram e sucesso na segunda;
+- reenviar só o que falhou;
+- PENDING vira UNKNOWN na abertura;
+- não enviada, com e sem dica;
+- pausa avisada;
+- pausa por temperatura e bateria no ViewModel;
+- limpeza das pendentes antigas sem tocar no resto;
+- reenvio no painel.
+
+Builds e `spotlessCheck` ✅. Instalada com `install -r` em 2026-11-14 às 03:14. Instrumentados
+pendentes: um app externo estava em primeiro plano.
+
 ## 4. Funcionalidades implementadas
 
 - Identidade QuestVision AI (nome do app, `applicationId` `com.questvision.ai`, título na tela).
@@ -2977,16 +3081,27 @@ Por isso não há logs registrados aqui.
 - O cabeçalho de licença exigido pelo Spotless atribui também os arquivos novos ao "The Android Open
   Source Project"; para mudar, edite `spotless/copyright.kt`.
 
-## 9. Próximas etapas
+## 9. Próximas etapas (atualizado em 2026-11-14)
 
-1. ~~Teste da Fase 1 no aparelho~~: concluído pelo usuário em 2026-10-20 (Galaxy M52 5G).
-2. ~~Rodar `RealCapturesOcrTest` sobre as 12 fotos de campo~~ (feito: mantém 1, 7, 8 e 11).
-   **Repetir o teste ao vivo das 3 questões** com `adb logcat -v time QuestVisionDetect:I
-   QuestVisionOcr:I AndroidRuntime:E '*:S'`.
-3. Opcional: tirar os samples do build de release (seção 8).
-4. **Recognition/Question**: OCR on-device para detectar e deduplicar questões antes de qualquer envio.
-5. **AI/Telegram/Settings**: integração com modelo multimodal e Telegram Bot API, com tokens fora do
-   código-fonte (configuração do usuário em armazenamento criptografado).
+Concluído:
+
+- detecção e OCR on-device;
+- análise pela OpenAI, manual e automática;
+- envio das respostas ao Telegram;
+- dicas de enquadramento;
+- alternativas sem letra;
+- proteção de temperatura e bateria.
+
+Pendente:
+
+1. **Teste real das melhorias da auditoria** (seção 3v) numa sessão com o site de prova.
+2. **Versão final assinada:**
+   - criar a keystore e o `keystore.properties` locais (o build já os lê);
+   - gerar `assembleRelease`;
+   - instalar exige desinstalar a versão de depuração, o que apaga dados do app e a chave e o token
+     presos ao Keystore. Depende de decisão do usuário.
+3. **Merge de `questvision/fase-1` na `main`**, com autorização.
+4. **Opcional:** tirar os samples do build de release (seção 8).
 
 ## 10. Fase 2: resultados e como testar a detecção
 

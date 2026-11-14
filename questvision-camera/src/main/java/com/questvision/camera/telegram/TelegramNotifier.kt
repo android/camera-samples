@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,23 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
+
+/** Waits before sending again a Telegram message that may not have arrived. */
+private val RETRY_DELAYS_MS = listOf(5_000L, 20_000L)
+
+private val RETRYABLE = setOf(TelegramError.NETWORK, TelegramError.RATE_LIMIT, TelegramError.SERVER)
+
+/** "Resend to Telegram" for an answer whose delivery failed or got no reply; a seam for the analysis panel. */
+interface TelegramResend {
+    suspend fun resend(questionId: String): TelegramStatus?
+
+    companion object {
+        val None =
+            object : TelegramResend {
+                override suspend fun resend(questionId: String): TelegramStatus? = null
+            }
+    }
+}
 
 /** Told about every answer the AI analysis stores (manual or automatic). */
 fun interface AnswerListener {
@@ -73,8 +91,10 @@ class TelegramNotifier internal constructor(
     private val settings: AiSettingsStore,
     private val texts: TelegramTexts,
     private val scope: CoroutineScope,
+    private val pause: suspend (Long) -> Unit = { delay(it) },
     private val clock: () -> Long = System::currentTimeMillis,
-) : AnswerListener {
+) : AnswerListener,
+    TelegramResend {
     @Inject
     constructor(
         questions: QuestionRepository,
@@ -96,16 +116,24 @@ class TelegramNotifier internal constructor(
     }
 
     /** Sends [questionId]'s answer once; returns how it ended, or null when nothing was sent. */
-    internal suspend fun deliver(questionId: String): TelegramStatus? =
+    internal suspend fun deliver(questionId: String): TelegramStatus? = send(questionId) { questions.claimTelegram(it) }
+
+    /** The user asked to send again an answer that failed or got no reply (it may arrive twice). */
+    override suspend fun resend(questionId: String): TelegramStatus? = send(questionId) { questions.reclaimTelegram(it) }
+
+    private suspend fun send(
+        questionId: String,
+        claim: suspend (String) -> Boolean,
+    ): TelegramStatus? =
         mutex.withLock {
             val config = settings.load()
             val chatId = config.telegramChatId
             if (!config.telegramEnabled || chatId == null) return null
             val question = questions.question(questionId) ?: return null
             val answer = storedAiAnswer(question.aiResponse) ?: return null
-            if (!questions.claimTelegram(questionId)) return null
+            if (!claim(questionId)) return null
             val text = telegramText(answer, question.questionNumber, question.ocrText, texts)
-            val result = tokens.useToken { api.sendMessage(it, chatId, text) }
+            val result = sendWithRetries(chatId, text)
             val (status, error) =
                 when (result) {
                     null -> {
@@ -134,6 +162,24 @@ class TelegramNotifier internal constructor(
             status
         }
 
+    /**
+     * A message that may not have arrived (connection, rate limit, server) is tried again after
+     * [RETRY_DELAYS_MS]: a duplicate costs nothing, a lost answer does. A rejected one (token, chat)
+     * isn't. Null when no token is stored.
+     */
+    private suspend fun sendWithRetries(
+        chatId: Long,
+        text: String,
+    ): TelegramSendResult? {
+        var result = tokens.useToken { api.sendMessage(it, chatId, text) } ?: return null
+        for (wait in RETRY_DELAYS_MS) {
+            if (result !is TelegramSendResult.Failed || result.error !in RETRYABLE) break
+            pause(wait)
+            result = tokens.useToken { api.sendMessage(it, chatId, text) } ?: return null
+        }
+        return result
+    }
+
     /** The user's test message; null when no token is stored. */
     suspend fun sendTest(chatId: Long): TelegramSendResult? = tokens.useToken { api.sendMessage(it, chatId, texts.test) }
 
@@ -158,6 +204,9 @@ internal abstract class TelegramModule {
 
     @Binds
     abstract fun bindFramingHints(hints: TelegramFramingHints): FramingHints
+
+    @Binds
+    abstract fun bindResend(notifier: TelegramNotifier): TelegramResend
 
     companion object {
         @Provides

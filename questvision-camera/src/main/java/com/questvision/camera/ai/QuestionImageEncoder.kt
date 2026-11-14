@@ -17,6 +17,7 @@ package com.questvision.camera.ai
 
 import android.graphics.Bitmap
 import android.util.Base64
+import androidx.core.graphics.scale
 import com.questvision.camera.CaptureRepository
 import com.questvision.camera.recognition.TextRecognitionEngine
 import com.questvision.camera.recognition.rotatedForText
@@ -118,11 +119,9 @@ class JpegQuestionImageEncoder
                 val scale = maxDimension.toFloat() / max(cut.width, cut.height)
                 val bitmap =
                     if (scale < 1f) {
-                        Bitmap.createScaledBitmap(
-                            cut,
+                        cut.scale(
                             (cut.width * scale).roundToInt().coerceAtLeast(1),
                             (cut.height * scale).roundToInt().coerceAtLeast(1),
-                            true,
                         )
                     } else {
                         cut

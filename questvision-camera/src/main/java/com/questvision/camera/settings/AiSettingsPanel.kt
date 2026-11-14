@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -133,7 +134,14 @@ fun AiSettingsPanel(
                     colors = settingsSwitchColors(),
                 )
             }
-            Notice(text = stringResource(R.string.questvision_settings_auto_send_notice, state.settings.requestsPerDay))
+            Notice(
+                text =
+                    pluralStringResource(
+                        R.plurals.questvision_settings_auto_send_notice,
+                        state.settings.requestsPerDay,
+                        state.settings.requestsPerDay,
+                    ),
+            )
             Notice(text = stringResource(R.string.questvision_settings_sending_policy))
 
             TelegramSettingsSection()

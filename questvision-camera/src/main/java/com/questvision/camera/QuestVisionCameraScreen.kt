@@ -247,6 +247,14 @@ private fun CameraContent(
             listener = viewModel,
         )
     val displayRotation = rememberLiveDisplayRotation()
+    // While monitoring, temperature and battery are checked; the session pauses itself if either is critical.
+    val monitoringActive = state.monitoring.isAnalyzing
+    LaunchedEffect(controller, monitoringActive) {
+        while (monitoringActive) {
+            viewModel.onDeviceCondition(controller.deviceCondition())
+            delay(DEVICE_CHECK_INTERVAL_MS)
+        }
+    }
     // While monitoring, the screen must not dim and lock: that would pause the camera and the session.
     KeepScreenOn(enabled = state.monitoring != MonitoringState.IDLE && state.monitoring != MonitoringState.ERROR)
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
@@ -488,7 +496,7 @@ private fun RealSessionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.questvision_real_session_title)) },
-        text = { Text(stringResource(R.string.questvision_real_session_text, terms.model, terms.leftToday)) },
+        text = { Text(pluralStringResource(R.plurals.questvision_real_session_text, terms.leftToday, terms.model, terms.leftToday)) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.questvision_real_session_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.questvision_cleanup_cancel)) } },
     )
@@ -677,6 +685,14 @@ private fun NoticeText(
                     stringResource(R.string.questvision_storage_low)
                 }
 
+                Notice.DEVICE_HOT -> {
+                    stringResource(R.string.questvision_device_hot)
+                }
+
+                Notice.BATTERY_LOW -> {
+                    stringResource(R.string.questvision_battery_low)
+                }
+
                 Notice.DISCARD_REFUSED -> {
                     stringResource(R.string.questvision_discard_refused)
                 }
@@ -693,7 +709,7 @@ private fun NoticeText(
         color =
             when (notice) {
                 Notice.CAPTURE_FAILED, Notice.TEXT_READ_FAILED, Notice.RECORD_FAILED, Notice.STORAGE_LOW,
-                Notice.DISCARD_REFUSED, Notice.DISCARD_FAILED,
+                Notice.DISCARD_REFUSED, Notice.DISCARD_FAILED, Notice.DEVICE_HOT, Notice.BATTERY_LOW,
                 -> {
                     MaterialTheme.colorScheme.error
                 }
@@ -1038,3 +1054,6 @@ private fun KeepScreenOn(enabled: Boolean) {
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 }
+
+/** How often temperature and battery are checked while monitoring. */
+private const val DEVICE_CHECK_INTERVAL_MS = 30_000L

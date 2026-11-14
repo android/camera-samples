@@ -15,6 +15,7 @@
  */
 package com.questvision.camera.telegram
 
+import com.questvision.camera.ai.AssessmentIssue
 import com.questvision.camera.ai.FramingHint
 import com.questvision.camera.ai.InMemoryAiSettingsStore
 import com.questvision.camera.settings.AiSettings
@@ -86,5 +87,37 @@ class TelegramFramingHintsTest {
                 hints(this).report(FramingHint.UP)
             }
             assertTrue(api.sent.isEmpty())
+        }
+
+    // A question seen but not sent: the user hears why, with the framing tip when tips are on.
+    @Test
+    fun aQuestionNotSent_isToldWithItsReason_andTheTip() =
+        runTest(dispatcher) {
+            val hints = hints(this)
+            hints.reportNotSent(1, AssessmentIssue.POSSIBLY_CUT, FramingHint.RIGHT)
+            now += 5_000
+            hints.reportNotSent(1, AssessmentIssue.POSSIBLY_CUT, FramingHint.RIGHT) // the same, too soon
+
+            assertEquals(listOf(42L to "Questão 1: não enviada — POSSIBLY_CUT\nEnquadramento\nRIGHT"), api.sent)
+        }
+
+    @Test
+    fun aQuestionNotSent_isToldEvenWithTipsOff_butWithoutTheTip() =
+        runTest(dispatcher) {
+            settings.settings = settings.settings.copy(telegramFramingHints = false)
+            hints(this).reportNotSent(3, AssessmentIssue.NO_ALTERNATIVES, FramingHint.NO_QUESTION)
+
+            assertEquals(listOf(42L to "Questão 3: não enviada — NO_ALTERNATIVES"), api.sent)
+        }
+
+    // A pause always goes out, right away.
+    @Test
+    fun aPause_isToldAtOnce() =
+        runTest(dispatcher) {
+            val hints = hints(this)
+            hints.report(FramingHint.LEFT)
+            hints.reportPaused(SendingPause.DAILY_LIMIT)
+
+            assertEquals(listOf("Enquadramento\nLEFT", "pausado — DAILY_LIMIT"), api.sent.map { it.second })
         }
 }

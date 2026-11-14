@@ -15,10 +15,12 @@
  */
 package com.questvision.camera
 
+import com.questvision.camera.ai.AssessmentIssue
 import com.questvision.camera.ai.AutoEvent
 import com.questvision.camera.ai.AutoPauseReason
 import com.questvision.camera.ai.FakeAiClient
 import com.questvision.camera.ai.FixedAutoSendPolicy
+import com.questvision.camera.ai.FramingHint
 import com.questvision.camera.ai.InMemoryAiSettingsStore
 import com.questvision.camera.ai.SettingsAutoSendPolicy
 import com.questvision.camera.ai.answerJson
@@ -37,6 +39,8 @@ import com.questvision.camera.recognition.OcrScreens
 import com.questvision.camera.recognition.RecognizedText
 import com.questvision.camera.recognition.TextRecognitionEngine
 import com.questvision.camera.settings.AiSettings
+import com.questvision.camera.telegram.FramingHints
+import com.questvision.camera.telegram.SendingPause
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -104,6 +108,31 @@ class QuestVisionCameraViewModelTest {
     private val client = FakeAiClient(completed())
     private val settings = InMemoryAiSettingsStore(AiSettings(firstCallConfirmed = true))
 
+    /** Records what would be told on Telegram. */
+    private class RecordingStatus : FramingHints {
+        val tips = mutableListOf<FramingHint?>()
+        val notSent = mutableListOf<Pair<Int, AssessmentIssue>>()
+        val paused = mutableListOf<SendingPause>()
+
+        override fun report(hint: FramingHint?) {
+            tips += hint
+        }
+
+        override fun reportNotSent(
+            number: Int,
+            issue: AssessmentIssue,
+            hint: FramingHint?,
+        ) {
+            notSent += number to issue
+        }
+
+        override fun reportPaused(reason: SendingPause) {
+            paused += reason
+        }
+    }
+
+    private val status = RecordingStatus()
+
     private fun newViewModel(
         allowRequests: Boolean = false,
         autoSend: Boolean = false,
@@ -117,6 +146,7 @@ class QuestVisionCameraViewModelTest {
                 ocr,
                 repository,
                 autoAnalysis(repository, client, settings, allowRequests, policy = policy),
+                status,
             )
         }.apply {
             onCameraStatusChanged(CameraStatus.ACTIVE)
@@ -540,6 +570,8 @@ class QuestVisionCameraViewModelTest {
 
         assertEquals(0, client.calls)
         assertEquals(Notice.INCOMPLETE_SAVED, viewModel.state.notice)
+        // The user, at the computer, hears that question 1 wasn't sent and why.
+        assertEquals(1, status.notSent.single().first)
         assertEquals(AiStatus.PENDING, dao.questions.single().aiStatus)
         assertTrue(viewModel.state.autoAnalysis.lastEvent is AutoEvent.Incomplete)
     }
@@ -767,5 +799,25 @@ class QuestVisionCameraViewModelTest {
         viewModel.stopMonitoring()
         assertEquals(MonitoringState.IDLE, viewModel.state.monitoring)
         assertEquals(1, client.calls)
+    }
+
+    // An overheating phone, or a low battery unplugged, pauses monitoring and tells the user.
+    @Test
+    fun aHotPhoneOrALowBatteryUnplugged_pausesMonitoring_andTellsTheUser() {
+        val viewModel = newViewModel()
+        viewModel.startMonitoring()
+
+        viewModel.onDeviceCondition(DeviceCondition(thermalStatus = 1, batteryPercent = 10, charging = true))
+        assertEquals(MonitoringState.MONITORING, viewModel.state.monitoring)
+
+        viewModel.onDeviceCondition(DeviceCondition(thermalStatus = 1, batteryPercent = 10, charging = false))
+        assertEquals(MonitoringState.PAUSED, viewModel.state.monitoring)
+        assertEquals(Notice.BATTERY_LOW, viewModel.state.notice)
+
+        viewModel.resumeMonitoring()
+        viewModel.onDeviceCondition(DeviceCondition(thermalStatus = 3, batteryPercent = 80, charging = true))
+        assertEquals(MonitoringState.PAUSED, viewModel.state.monitoring)
+        assertEquals(Notice.DEVICE_HOT, viewModel.state.notice)
+        assertEquals(listOf(SendingPause.BATTERY_LOW, SendingPause.DEVICE_HOT), status.paused)
     }
 }

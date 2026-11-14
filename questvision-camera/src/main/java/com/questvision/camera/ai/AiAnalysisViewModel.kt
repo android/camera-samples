@@ -22,10 +22,12 @@ import com.questvision.camera.data.AiStatus
 import com.questvision.camera.data.AnalysisMode
 import com.questvision.camera.data.QuestionEntity
 import com.questvision.camera.data.QuestionRepository
+import com.questvision.camera.data.TelegramStatus
 import com.questvision.camera.data.TokenUsage
 import com.questvision.camera.settings.AiModel
 import com.questvision.camera.settings.AiSettings
 import com.questvision.camera.settings.AiSettingsStore
+import com.questvision.camera.telegram.TelegramResend
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -74,7 +76,15 @@ data class AiAnalysisUiState(
     val lastRequest: AiRequestEntity? = null,
     /** [lastRequest]'s cost from its reported tokens (null when they or its tier are unknown). */
     val lastRequestCostUsd: Double? = null,
+    /** Delivery of the answer to Telegram. */
+    val telegramStatus: TelegramStatus = TelegramStatus.NOT_REQUESTED,
+    /** A "resend to Telegram" is under way. */
+    val resending: Boolean = false,
 ) {
+    /** The answer didn't reach Telegram (or no reply came): it can be sent again. */
+    val canResendTelegram: Boolean
+        get() = answer != null && !resending && (telegramStatus == TelegramStatus.FAILED || telegramStatus == TelegramStatus.UNKNOWN)
+
     val canAnalyze: Boolean get() = recorded && !running && !busyElsewhere && status != AiStatus.PROCESSING
 }
 
@@ -100,6 +110,7 @@ class AiAnalysisViewModel
         private val analyzer: QuestionAnalyzer,
         private val questions: QuestionRepository,
         private val settingsStore: AiSettingsStore,
+        private val telegram: TelegramResend = TelegramResend.None,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(AiAnalysisUiState())
         val uiState: StateFlow<AiAnalysisUiState> = _uiState.asStateFlow()
@@ -181,6 +192,21 @@ class AiAnalysisViewModel
             }
         }
 
+        /** Sends the stored answer to Telegram again (one message; it may arrive twice). */
+        fun resendTelegram() {
+            val id = questionId ?: return
+            if (!_uiState.value.canResendTelegram) return
+            _uiState.update { it.copy(resending = true) }
+            viewModelScope.launch {
+                try {
+                    telegram.resend(id)
+                } finally {
+                    _uiState.update { it.copy(resending = false) }
+                    questions.question(id)?.let { show(it) }
+                }
+            }
+        }
+
         /** Stops waiting for the answer; the attempt is recorded as cancelled (it may still be billed). */
         fun cancel() {
             analysisJob?.cancel()
@@ -220,6 +246,7 @@ class AiAnalysisViewModel
                         answer = storedAiAnswer(question.aiResponse),
                         answeredWith = question.aiModel,
                         attempts = question.attempts,
+                        telegramStatus = question.telegramStatus,
                         lastRequest = lastRequest,
                         lastRequestCostUsd =
                             lastRequest?.let { request ->

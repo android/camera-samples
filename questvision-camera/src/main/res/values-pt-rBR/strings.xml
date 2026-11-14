@@ -42,7 +42,10 @@
     <string name="questvision_history_unlabeled">Anterior</string>
     <string name="questvision_history_preserved">Mantida</string>
     <string name="questvision_history_session_stats">Sessão %1$s · mudanças %2$d · fotos %3$d · novas %4$d · repetidas %5$d · ilegíveis %6$d · falhas %7$d</string>
-    <string name="questvision_history_retention">Só as %1$d capturas mais recentes não mantidas ficam guardadas, além das que aguardam ou já passaram pela IA; abra uma e toque em Manter para preservá-la.</string>
+    <plurals name="questvision_history_retention">
+        <item quantity="one">Só as %1$d capturas mais recentes não mantidas ficam guardadas, além das que aguardam ou já passaram pela IA; abra uma e toque em Manter para preservá-la.</item>
+        <item quantity="other">Só as %1$d capturas mais recentes não mantidas ficam guardadas, além das que aguardam ou já passaram pela IA; abra uma e toque em Manter para preservá-la.</item>
+    </plurals>
     <plurals name="questvision_history_count">
         <item quantity="one">%1$d foto</item>
         <item quantity="other">%1$d fotos</item>
@@ -141,8 +144,14 @@
     <string name="questvision_incomplete_saved">Questão incompleta — guardada, não enviada; aguardando captura melhor</string>
     <string name="questvision_auto_idle">IA: parada</string>
     <string name="questvision_auto_waiting">IA: aguardando questões completas</string>
-    <string name="questvision_auto_analyzing">IA: analisando… (%1$d na fila)</string>
-    <string name="questvision_auto_disabled">Envio automático desligado nas configurações: %1$d questão(ões) pronta(s) para Analisar</string>
+    <plurals name="questvision_auto_analyzing">
+        <item quantity="one">IA: analisando… (%1$d na fila)</item>
+        <item quantity="other">IA: analisando… (%1$d na fila)</item>
+    </plurals>
+    <plurals name="questvision_auto_disabled">
+        <item quantity="one">Envio automático desligado nas configurações: %1$d questão pronta para Analisar</item>
+        <item quantity="other">Envio automático desligado nas configurações: %1$d questões prontas para Analisar</item>
+    </plurals>
     <string name="questvision_auto_paused">IA: pausada</string>
     <string name="questvision_auto_paused_session_limit">IA pausada: limite da sessão atingido. As capturas continuam; os envios só voltam numa nova sessão</string>
     <string name="questvision_auto_paused_daily_limit">IA pausada: limite de 24 horas atingido. As capturas continuam; os envios só voltam numa nova sessão</string>
@@ -192,7 +201,10 @@
     <string name="questvision_auto_paused_unknown_cost">IA pausada: o custo de um envio não pôde ser calculado. As capturas continuam</string>
     <string name="questvision_auto_paused_not_authorized">Só captura: o envio real não foi autorizado nesta sessão</string>
     <string name="questvision_real_session_title">Iniciar sessão com envio real?</string>
-    <string name="questvision_real_session_text">Cada questão nova e completa desta sessão será enviada sozinha à OpenAI (%1$s), sem confirmação por questão, e consome créditos. Restam %2$d envios nas últimas 24 horas. Capturas de sessões anteriores nunca são enviadas. O envio para pelo resto da sessão em perda de conexão, erro de chave ou de crédito, limite diário atingido ou custo desconhecido; a captura continua.</string>
+    <plurals name="questvision_real_session_text">
+        <item quantity="one">Cada questão nova e completa desta sessão será enviada sozinha à OpenAI (%1$s), sem confirmação por questão, e consome créditos. Resta %2$d envio nas últimas 24 horas. Capturas de sessões anteriores nunca são enviadas. O envio para pelo resto da sessão em perda de conexão, erro de chave ou de crédito, limite diário atingido ou custo desconhecido; a captura continua.</item>
+        <item quantity="other">Cada questão nova e completa desta sessão será enviada sozinha à OpenAI (%1$s), sem confirmação por questão, e consome créditos. Restam %2$d envios nas últimas 24 horas. Capturas de sessões anteriores nunca são enviadas. O envio para pelo resto da sessão em perda de conexão, erro de chave ou de crédito, limite diário atingido ou custo desconhecido; a captura continua.</item>
+    </plurals>
     <string name="questvision_real_session_confirm">Iniciar com envio real</string>
     <string name="questvision_telegram_header">Telegram</string>
     <string name="questvision_telegram_how_to">Envia cada resposta nova ao seu Telegram. No Telegram, crie um bot com o @BotFather e cole o token abaixo; depois envie /start ao seu bot e toque em Detectar chat.</string>
@@ -240,5 +252,28 @@
     <string name="questvision_framing_unstable">instável: toque no texto</string>
     <string name="questvision_settings_auto_send_header">Envio automático</string>
     <string name="questvision_settings_auto_send">Analisar questões sozinho</string>
-    <string name="questvision_settings_auto_send_notice">Ligado, cada sessão de monitoramento, depois de você confirmar uma vez ao iniciar, envia sozinha à OpenAI cada questão nova e completa, sem nenhum toque, e a resposta vai ao Telegram. Até %1$d envios por 24 horas (limite acima). Para sozinho em erro de chave ou de crédito, perda de conexão ou custo desconhecido. Questões já analisadas e capturas de sessões anteriores nunca são enviadas. Desligado por padrão.</string>
+    <plurals name="questvision_settings_auto_send_notice">
+        <item quantity="one">Ligado, cada sessão de monitoramento, depois de você confirmar uma vez ao iniciar, envia sozinha à OpenAI cada questão nova e completa, sem nenhum toque, e a resposta vai ao Telegram. Até %1$d envios por 24 horas (limite acima). Para sozinho em erro de chave ou de crédito, perda de conexão ou custo desconhecido. Questões já analisadas e capturas de sessões anteriores nunca são enviadas. Desligado por padrão.</item>
+        <item quantity="other">Ligado, cada sessão de monitoramento, depois de você confirmar uma vez ao iniciar, envia sozinha à OpenAI cada questão nova e completa, sem nenhum toque, e a resposta vai ao Telegram. Até %1$d envios por 24 horas (limite acima). Para sozinho em erro de chave ou de crédito, perda de conexão ou custo desconhecido. Questões já analisadas e capturas de sessões anteriores nunca são enviadas. Desligado por padrão.</item>
+    </plurals>
+    <string name="questvision_not_sent">Questão %1$d: não enviada — %2$s</string>
+    <string name="questvision_not_sent_cut">cortada na foto</string>
+    <string name="questvision_not_sent_no_alternatives">alternativas não reconhecidas</string>
+    <string name="questvision_not_sent_sequence">alternativas incompletas</string>
+    <string name="questvision_not_sent_illegible">texto ilegível</string>
+    <string name="questvision_not_sent_no_statement">enunciado não encontrado</string>
+    <string name="questvision_not_sent_no_start">início da questão não encontrado</string>
+    <string name="questvision_paused_daily_limit">QuestVision: envio pausado — limite diário atingido. As capturas continuam.</string>
+    <string name="questvision_paused_api_error">QuestVision: envio pausado — erro da OpenAI (chave ou crédito). As capturas continuam.</string>
+    <string name="questvision_paused_connection">QuestVision: envio pausado — sem conexão. As capturas continuam.</string>
+    <string name="questvision_paused_unknown_cost">QuestVision: envio pausado — custo desconhecido. As capturas continuam.</string>
+    <string name="questvision_paused_no_key">QuestVision: envio pausado — chave da OpenAI ausente. As capturas continuam.</string>
+    <string name="questvision_paused_device_hot">QuestVision: monitoramento pausado — celular quente. Deixe esfriar e retome no app.</string>
+    <string name="questvision_paused_battery_low">QuestVision: monitoramento pausado — bateria baixa. Conecte o carregador e retome no app.</string>
+    <string name="questvision_device_hot">Monitoramento pausado: celular quente. Deixe esfriar e retome</string>
+    <string name="questvision_battery_low">Monitoramento pausado: bateria baixa. Conecte o carregador e retome</string>
+    <string name="questvision_ai_telegram_sent">Enviada ao Telegram</string>
+    <string name="questvision_ai_telegram_failed">Não chegou ao Telegram</string>
+    <string name="questvision_ai_telegram_unknown">Sem confirmação do Telegram (pode ter chegado)</string>
+    <string name="questvision_ai_telegram_resend">Reenviar ao Telegram</string>
 </resources>

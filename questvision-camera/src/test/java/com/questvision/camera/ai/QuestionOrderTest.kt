@@ -189,4 +189,100 @@ class QuestionOrderTest {
         assertFalse(assessment.usable)
         assertEquals(FramingHint.LEFT, framingHint(screen, assessment))
     }
+
+    // Field photo of 2026-11-10 (an exam site): alternatives as cards without letters, a centered
+    // "É correto o que se afirma em:", and ML Kit putting that line last. It was never sent.
+    private fun examSite(
+        cards: List<String> =
+            listOf(
+                "Apenas I, II e IV.",
+                "Apenas I, II e V.",
+                "Apenas II, III e IV.",
+                "Apenas II, IV e V.",
+                "Todas as alternativas estão corretas.",
+            ),
+    ) = read(
+        "LINGUAGEM ORIENTADA A OBJETOS" to LineBox(0.09f, 0.01f, 0.48f, 0.03f),
+        "Questão 1" to LineBox(0.10f, 0.13f, 0.23f, 0.15f),
+        "Sem resposta" to LineBox(0.26f, 0.13f, 0.39f, 0.15f),
+        "Considere uma aplicação que precisa organizar dados em memória e gravá-los em arquivos. Sobre as coleções e" to
+            LineBox(0.10f, 0.195f, 0.94f, 0.21f),
+        "classes utilizadas em Java para essa finalidade, analise as seguintes informações:" to LineBox(0.10f, 0.215f, 0.70f, 0.23f),
+        "1. A interface List permite manipular coleções ordenadas de dados." to LineBox(0.135f, 0.255f, 0.62f, 0.27f),
+        "2. A classe HashMap é adequada para armazenar pares chave-valor." to LineBox(0.135f, 0.277f, 0.62f, 0.292f),
+        "3. A classe BufferedWriter é usada para leitura eficiente de arquivos." to LineBox(0.135f, 0.299f, 0.64f, 0.314f),
+        "4. A interface Queue organiza dados em uma estrutura FIFO (First In, First Out). V. A classe" to
+            LineBox(0.135f, 0.321f, 0.80f, 0.336f),
+        "ObjectOutputStream é usada para serializar objetos e gravá-los em arquivos." to LineBox(0.155f, 0.343f, 0.71f, 0.358f),
+        *cardLines(cards).toTypedArray(),
+        "É correto o que se afirma em:" to LineBox(0.41f, 0.385f, 0.63f, 0.40f),
+    )
+
+    // Cards evenly spaced; as on the photo, ML Kit split the third one in two pieces of the same row.
+    private fun cardLines(cards: List<String>): List<Pair<String, LineBox>> =
+        cards.withIndex().flatMap { (k, card) ->
+            val box = LineBox(0.15f + k * 0.005f, 0.535f + k * 0.092f, 0.30f, 0.548f + k * 0.092f)
+            if (card == "Apenas II, III e IV.") {
+                listOf(
+                    "II, III e IV." to LineBox(0.20f, box.top - 0.001f, 0.29f, box.bottom),
+                    "Apenas" to LineBox(box.left, box.top, 0.21f, box.bottom),
+                )
+            } else {
+                listOf(card to box)
+            }
+        }
+
+    @Test
+    fun cardsWithoutLetters_areTheAlternatives_lettered_inScreenOrder() {
+        val assessment = assessQuestion(examSite())
+
+        assertTrue(assessment.issues.toString(), assessment.usable)
+        assertEquals(1, assessment.questionNumber)
+        assertEquals(
+            mapOf(
+                "A" to "Apenas I, II e IV.",
+                "B" to "Apenas I, II e V.",
+                "C" to "Apenas II, III e IV.",
+                "D" to "Apenas II, IV e V.",
+                "E" to "Todas as alternativas estão corretas.",
+            ),
+            assessment.alternatives,
+        )
+        // The text sent: the whole question, the centered question line included, before the cards.
+        val stored = plainText(questionOrder(examSite()))
+        val sent = extractQuestionText(stored)!!.text.lines()
+        val ask = sent.indexOf("É correto o que se afirma em:")
+        assertTrue(sent.toString(), ask > 0 && ask < sent.indexOf("A) Apenas I, II e IV."))
+        assertEquals("E) Todas as alternativas estão corretas.", sent.last())
+        // And the Telegram message can quote the chosen card.
+        assertEquals("Apenas II, III e IV.", alternativeText(stored, "C"))
+    }
+
+    @Test
+    fun unlabeledRuns_needATitle_andEvenWideGaps() {
+        // Without "Questão N", short lines at the end of a screen are not alternatives.
+        val noTitle =
+            read(
+                *examSite()
+                    .let { t ->
+                        t.lines.indices.filter { i -> t.lines[i].first().text != "Questão" }.map { i ->
+                            plainText(RecognizedText(listOf(t.lines[i]))) to
+                                t.boxes[i]!!
+                        }
+                    }.toTypedArray(),
+            )
+        assertFalse(assessQuestion(noTitle).usable)
+
+        // Two cards are not enough; nor are cards wrapping onto uneven lines.
+        assertFalse(assessQuestion(examSite(cards = listOf("Apenas I.", "Apenas II."))).usable)
+        val uneven =
+            read(
+                "Questão 7" to LineBox(0.10f, 0.10f, 0.23f, 0.13f),
+                "Qual das opções abaixo descreve corretamente o conceito?" to LineBox(0.10f, 0.16f, 0.80f, 0.18f),
+                "Opção um" to LineBox(0.15f, 0.30f, 0.30f, 0.315f),
+                "Opção dois" to LineBox(0.15f, 0.33f, 0.30f, 0.345f),
+                "Opção três" to LineBox(0.15f, 0.60f, 0.30f, 0.615f),
+            )
+        assertFalse(assessQuestion(uneven).usable)
+    }
 }

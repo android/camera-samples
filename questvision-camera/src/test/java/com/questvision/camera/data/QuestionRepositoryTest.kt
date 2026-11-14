@@ -434,4 +434,35 @@ class QuestionRepositoryTest {
         assertTrue(text.lines().contains("Questão 01 — Sistemas Operacionais"))
         assertEquals(16, dedupKeyOf(TextFingerprint.of(OcrScreens.screen(1))).length)
     }
+
+    // Unsent automatic captures older than a week are removed; nothing analyzed, manual or kept is.
+    @Test
+    fun staleUnsentAutomaticCaptures_areRemoved_andNothingElse() =
+        runTest(dispatcher) {
+            val day = 24L * 60 * 60 * 1000
+            val repository = QuestionRepository(dao, requests, DirectTransactions, captures, dispatcher) { 10 * day }
+
+            suspend fun auto(
+                seq: Int,
+                at: Long,
+            ) = repository
+                .recordCapture(photo(seq, at), CaptureOrigin.AUTOMATIC, "s1", seq, at, OcrScreens.screen(1), AiStatus.PENDING)
+                .getOrThrow()
+            val stale = auto(1, 1 * day)
+            val answered = auto(2, 1 * day).also { repository.updateAiStatus(it.id, AiStatus.ANSWERED, 1, null) }
+            val recent = auto(3, 9 * day)
+            val kept = auto(4, 1 * day).also { repository.preserve(repository.fileOf(it)) }
+            val manualFile = photo(sequence = null, timeMs = 1 * day)
+            val manual =
+                repository.recordCapture(manualFile, CaptureOrigin.MANUAL, null, null, 1 * day, null, AiStatus.NOT_REQUESTED).getOrThrow()
+
+            assertEquals(1, repository.pruneStalePending())
+
+            assertNull(dao.question(stale.id))
+            assertFalse(repository.fileOf(stale).exists())
+            for (row in listOf(answered, recent, kept, manual)) {
+                val now = dao.question(row.id)!!
+                assertTrue(now.imagePath, repository.fileOf(now).exists())
+            }
+        }
 }

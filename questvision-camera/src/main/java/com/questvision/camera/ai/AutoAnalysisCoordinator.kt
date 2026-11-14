@@ -23,6 +23,8 @@ import com.questvision.camera.data.QuestionRepository
 import com.questvision.camera.data.TokenUsage
 import com.questvision.camera.settings.AiModel
 import com.questvision.camera.settings.AiSettingsStore
+import com.questvision.camera.telegram.FramingHints
+import com.questvision.camera.telegram.SendingPause
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -187,6 +189,8 @@ class AutoAnalysisCoordinator
         private val questions: QuestionRepository,
         private val settings: AiSettingsStore,
         private val policy: AutoSendPolicy,
+        /** Tells the user on Telegram when sending stops on its own. */
+        private val status: FramingHints = FramingHints.None,
     ) {
         private class Item(
             val questionId: String,
@@ -489,6 +493,17 @@ class AutoAnalysisCoordinator
             if (!active) return
             halted = reason
             _state.update { it.copy(phase = AutoPhase.PAUSED, pauseReason = reason, queued = queue.size) }
+            // Only real sending can stop like this; the user is at the computer, not looking at the phone.
+            if (policy.realRequestsAllowed) {
+                when (reason) {
+                    AutoPauseReason.DAILY_LIMIT -> SendingPause.DAILY_LIMIT
+                    AutoPauseReason.API_ERROR -> SendingPause.API_ERROR
+                    AutoPauseReason.CONNECTION -> SendingPause.CONNECTION
+                    AutoPauseReason.UNKNOWN_COST -> SendingPause.UNKNOWN_COST
+                    AutoPauseReason.NO_KEY -> SendingPause.NO_KEY
+                    else -> null
+                }?.let(status::reportPaused)
+            }
         }
     }
 

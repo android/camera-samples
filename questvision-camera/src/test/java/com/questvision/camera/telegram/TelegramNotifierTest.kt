@@ -64,8 +64,13 @@ class TelegramNotifierTest {
         InMemoryAiSettingsStore(AiSettings(firstCallConfirmed = true, requestsPerDay = 50, telegramEnabled = true, telegramChatId = 42L))
     private val api = FakeTelegramApi()
     private val tokens = FakeTokenSource()
+    private val waits = mutableListOf<Long>()
 
-    private fun notifier(scope: TestScope) = TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, scope) { 7L }
+    private fun notifier(scope: TestScope) =
+        TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, scope, pause = {
+            waits +=
+                it
+        }) { 7L }
 
     private fun analyzer(
         notifier: TelegramNotifier,
@@ -141,26 +146,66 @@ class TelegramNotifierTest {
             assertEquals(TelegramStatus.NOT_REQUESTED, telegramStatus(q.id))
         }
 
-    // No reply: it may have arrived, so it is recorded as unknown and never resent.
+    // No reply: tried again twice (a duplicate costs nothing, a lost answer does), then unknown.
     @Test
-    fun aLostReply_isUnknown_andNeverResent() =
+    fun aLostReply_isTriedAgain_thenUnknown_andNotResentAfterwards() =
         runTest(dispatcher) {
             val api = FakeTelegramApi(TelegramSendResult.Failed(TelegramError.NETWORK))
-            val notifier = TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, this) { 7L }
+            val notifier = TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, this, pause = { waits += it }) { 7L }
             val q = question(2)
             analyzer(notifier).analyze(q.id, AnalysisMode.TEXT)
             notifier.onAnswered(q.id)
 
-            assertEquals(1, api.sent.size)
+            assertEquals(3, api.sent.size)
+            assertEquals(listOf(5_000L, 20_000L), waits)
             assertEquals(TelegramStatus.UNKNOWN, telegramStatus(q.id))
             assertEquals(TelegramStatus.UNKNOWN, notifier.lastDelivery.value?.status)
+        }
+
+    @Test
+    fun aMessageThatGetsThroughOnTheSecondTry_isSent() =
+        runTest(dispatcher) {
+            val api = FakeTelegramApi(TelegramSendResult.Failed(TelegramError.SERVER, 502), TelegramSendResult.Sent(9L))
+            val notifier = TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, this, pause = { waits += it }) { 7L }
+            val q = question(2)
+            analyzer(notifier).analyze(q.id, AnalysisMode.TEXT)
+
+            assertEquals(2, api.sent.size)
+            assertEquals(TelegramStatus.SENT, telegramStatus(q.id))
+        }
+
+    // The user's "resend": only for a failed or unconfirmed delivery, and a sent one never goes twice.
+    @Test
+    fun resend_sendsAFailedAnswerAgain_butNeverASentOne() =
+        runTest(dispatcher) {
+            val api = FakeTelegramApi(TelegramSendResult.Failed(TelegramError.FORBIDDEN, 403), TelegramSendResult.Sent(9L))
+            val notifier = TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, this, pause = { waits += it }) { 7L }
+            val q = question(2)
+            analyzer(notifier).analyze(q.id, AnalysisMode.TEXT)
+            assertEquals(TelegramStatus.FAILED, telegramStatus(q.id))
+
+            assertEquals(TelegramStatus.SENT, notifier.resend(q.id))
+            assertNull(notifier.resend(q.id))
+            assertEquals(2, api.sent.size)
+        }
+
+    // A delivery cut short by the app stopping is "no reply" at the next start, so it can be resent.
+    @Test
+    fun aDeliveryLeftPendingByACrash_becomesUnknown_atStartUp() =
+        runTest(dispatcher) {
+            val q = question(2)
+            repository.claimTelegram(q.id)
+
+            repository.reconcile()
+
+            assertEquals(TelegramStatus.UNKNOWN, telegramStatus(q.id))
         }
 
     @Test
     fun aRejectedMessage_isFailed_withItsReason() =
         runTest(dispatcher) {
             val api = FakeTelegramApi(TelegramSendResult.Failed(TelegramError.CHAT_NOT_FOUND, 400))
-            val notifier = TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, this) { 7L }
+            val notifier = TelegramNotifier(repository, tokens, api, settings, FakeTelegramTexts, this, pause = { waits += it }) { 7L }
             val q = question(2)
             analyzer(notifier).analyze(q.id, AnalysisMode.TEXT)
 

@@ -222,30 +222,148 @@ private const val COLUMN_MAX_INDENT = 0.15f
 fun questionOrder(text: RecognizedText): RecognizedText {
     val boxes = text.boxes
     if (boxes.size != text.lines.size || boxes.any { it == null }) return text
+    return inColumnOrder(withLettersForUnlabeledAlternatives(text) ?: text)
+}
 
-    fun lineText(i: Int) = text.lines[i].joinToString(" ") { it.text }.trim()
+private fun isAnswerLine(line: String) =
+    LETTER_ALTERNATIVE.containsMatchIn(line) || NUMBER_ALTERNATIVE.containsMatchIn(line) || JUDGMENT.containsMatchIn(line)
+
+private fun lineTextOf(words: List<RecognizedWord>) = words.joinToString(" ") { it.text }.trim()
+
+private fun inColumnOrder(text: RecognizedText): RecognizedText {
+    val boxes = text.boxes.map { it!! }
     val answerLefts =
         text.lines.indices
-            .filter { i ->
-                lineText(i).let {
-                    LETTER_ALTERNATIVE.containsMatchIn(it) || NUMBER_ALTERNATIVE.containsMatchIn(it) ||
-                        JUDGMENT.containsMatchIn(it)
-                }
-            }.map { boxes[it]!!.left }
+            .filter { isAnswerLine(lineTextOf(text.lines[it])) }
+            .map { boxes[it].left }
             .sorted()
     if (answerLefts.size < 2) return text
     val columnLeft = answerLefts[answerLefts.size / 2]
     val (column, beside) =
         text.lines.indices.partition { i ->
-            val left = boxes[i]!!.left
+            val left = boxes[i].left
             left >= columnLeft - COLUMN_SLACK && left <= columnLeft + COLUMN_MAX_INDENT
         }
-    val byPosition = compareBy<Int>({ boxes[it]!!.top }, { boxes[it]!!.left })
-    val columnLines = column.sortedWith(byPosition)
-    val columnBottom = columnLines.maxOf { boxes[it]!!.bottom }
-    val (below, aboveOrBeside) = beside.partition { boxes[it]!!.top > columnBottom }
-    val order = aboveOrBeside.sortedWith(byPosition) + columnLines + below.sortedWith(byPosition)
+    val columnTop = column.minOf { boxes[it].top }
+    val columnBottom = column.maxOf { boxes[it].bottom }
+    val columnRight = column.maxOf { boxes[it].right }
+    // A line between the column's first and last that starts over its text (a centered "É correto o
+    // que se afirma em:") is part of it. Side panels, tabs and icons start outside it, even when they
+    // reach into it (then the crop is refused: see questionRegion).
+    val (over, rest) =
+        beside.partition { i ->
+            val box = boxes[i]
+            box.top > columnTop && box.bottom < columnBottom && box.left >= columnLeft - COLUMN_SLACK && box.left < columnRight
+        }
+    val question = readingOrder(column + over, boxes)
+    val (below, aboveOrBeside) = rest.partition { boxes[it].top > columnBottom }
+    val order = readingOrder(aboveOrBeside, boxes) + question + readingOrder(below, boxes)
     return RecognizedText(order.map { text.lines[it] }, order.map { boxes[it] }, text.contentRotation)
+}
+
+/**
+ * [lines] top to bottom, and left to right within a row: pieces of one row (ML Kit sometimes splits a
+ * line in two, field photo of 2026-11-10) never swap places over a pixel of height.
+ */
+private fun readingOrder(
+    lines: List<Int>,
+    boxes: List<LineBox>,
+): List<Int> = rowsOf(lines, boxes).flatten()
+
+/** [lines] grouped into rows (overlapping vertically by more than half a line), each left to right. */
+private fun rowsOf(
+    lines: List<Int>,
+    boxes: List<LineBox>,
+): List<List<Int>> {
+    val rows = mutableListOf<MutableList<Int>>()
+    for (i in lines.sortedBy { boxes[it].top }) {
+        val row = rows.lastOrNull()
+        val first = row?.first()?.let { boxes[it] }
+        if (row != null && first != null && boxes[i].top - first.top < minOf(first.height, boxes[i].height) / 2) {
+            row += i
+        } else {
+            rows += mutableListOf(i)
+        }
+    }
+    return rows.map { row -> row.sortedBy { boxes[it].left } }
+}
+
+/** Fewest and most unlabeled alternatives recognized (cards or radio options without "A)"). */
+private const val MIN_UNLABELED = 3
+private const val MAX_UNLABELED = 6
+
+/** An unlabeled alternative is short. */
+private const val MAX_UNLABELED_WORDS = 14
+
+/** Option cards are at least this many line heights apart (statement lines are closer). */
+private const val MIN_OPTION_GAP = 2.5f
+
+/** …and evenly: each gap within this factor of the others. */
+private const val OPTION_GAP_SPREAD = 1.5f
+
+/**
+ * Exam sites that show the alternatives as clickable cards or radio options without letters (field
+ * photo of 2026-11-10): under a "Questão N" title, the trailing run of 3 to 6 short lines, evenly and
+ * widely spaced, in the title's column, are its alternatives. They get the letters A, B, C… in screen
+ * order, so everything downstream (assessment, the text sent, the Telegram message) reads them like
+ * lettered ones. Null when the screen already has labeled answers or no such run follows a title.
+ */
+private fun withLettersForUnlabeledAlternatives(text: RecognizedText): RecognizedText? {
+    val boxes = text.boxes.map { it!! }
+    val lines = text.lines.map(::lineTextOf)
+    if (lines.count(::isAnswerLine) >= 2) return null
+    val title = lines.indices.filter { QUESTION_NUMBER.containsMatchIn(lines[it]) }.maxByOrNull { boxes[it].top } ?: return null
+    val titleBox = boxes[title]
+    // Rows in the title's column below it; an option split by ML Kit into pieces is one row.
+    val rows =
+        rowsOf(
+            lines.indices.filter { i ->
+                lines[i].isNotEmpty() &&
+                    boxes[i].top > titleBox.bottom &&
+                    boxes[i].left >= titleBox.left - COLUMN_SLACK &&
+                    boxes[i].left <= titleBox.left + COLUMN_MAX_INDENT
+            },
+            boxes,
+        )
+    if (rows.size <= MIN_UNLABELED) return null
+    val lineHeight = rows.map { boxes[it.first()].height }.sorted()[rows.size / 2]
+
+    fun top(row: List<Int>) = row.minOf { boxes[it].top }
+    var run = listOf(rows.last())
+    for (k in rows.size - 2 downTo 0) {
+        val gap = top(run.first()) - top(rows[k])
+        if (gap < MIN_OPTION_GAP * lineHeight) break
+        val gaps = run.zipWithNext { a, b -> top(b) - top(a) }
+        if (gaps.isNotEmpty() && (gap > gaps.max() * OPTION_GAP_SPREAD || gap < gaps.min() / OPTION_GAP_SPREAD)) break
+        run = listOf(rows[k]) + run
+    }
+    if (run.size !in MIN_UNLABELED..MAX_UNLABELED) return null
+    val looksLikeOptions =
+        run.all { row ->
+            val line = row.joinToString(" ") { lines[it] }.trimEnd()
+            wordCount(line) <= MAX_UNLABELED_WORDS && !line.endsWith(":") && !line.endsWith("?")
+        }
+    if (!looksLikeOptions) return null
+    // Each option becomes one line: its pieces joined left to right, with its letter in front.
+    val merged = run.withIndex().associate { (k, row) -> row.first() to (k to row) }
+    val dropped = run.flatMap { it.drop(1) }.toSet()
+    val kept = text.lines.indices.filter { it !in dropped }
+    return RecognizedText(
+        kept.map { i ->
+            merged[i]?.let { (k, row) -> listOf(RecognizedWord("${'A' + k})", 1f)) + row.flatMap { text.lines[it] } } ?: text.lines[i]
+        },
+        kept.map { i ->
+            merged[i]?.let { (_, row) ->
+                LineBox(
+                    row.minOf { boxes[it].left },
+                    row.minOf { boxes[it].top },
+                    row.maxOf { boxes[it].right },
+                    row.maxOf { boxes[it].bottom },
+                )
+            } ?: boxes[i]
+        },
+        text.contentRotation,
+    )
 }
 
 /**
@@ -350,8 +468,15 @@ private fun lastContinuation(
     while (last + 1 < lines.size && kinds[last + 1].first == Kind.OTHER) {
         val next = lines[last + 1]
         val above = lines[last].box
+        // The rest of the same row, which ML Kit split off (field photo of 2026-11-10).
+        val sameRow =
+            above != null && next.box != null &&
+                kotlin.math.abs(next.box.top - above.top) < minOf(above.height, next.box.height) / 2 &&
+                next.box.left >= above.left
         val continues =
-            if (labelBox != null && above != null && next.box != null) {
+            if (sameRow) {
+                true
+            } else if (labelBox != null && above != null && next.box != null) {
                 next.box.top >= above.top &&
                     next.box.top - above.bottom <= above.height * 0.8f &&
                     next.box.left >= labelBox.left - 0.01f &&
