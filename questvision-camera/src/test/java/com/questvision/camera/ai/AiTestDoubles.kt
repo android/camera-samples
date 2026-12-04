@@ -128,6 +128,10 @@ internal fun answerJson(
     confidence: String = "high",
     needsReview: Boolean = false,
     explanation: String = "O DNS traduz nomes de domínio em endereços IP.",
+    answerText: String? = null,
+    capture: String? = null,
+    tip: String? = null,
+    statementStart: String? = null,
 ): String =
     buildJsonObject {
         put("question_number", number)
@@ -136,6 +140,11 @@ internal fun answerJson(
         put("explanation", explanation)
         put("confidence", confidence)
         put("needs_review", needsReview)
+        // Omitted when null, like answers stored before these fields existed.
+        answerText?.let { put("answer_text", it) }
+        capture?.let { put("capture_status", it) }
+        tip?.let { put("capture_tip", it) }
+        statementStart?.let { put("statement_start", it) }
     }.toString()
 
 internal fun completed(

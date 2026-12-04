@@ -101,6 +101,95 @@ class TelegramNotifierTest {
             assertEquals(TelegramStatus.SENT, telegramStatus(q.id))
         }
 
+    // Phase B: two photos of the same question (as the AI read its statement) with the same answer
+    // send one message; a changed answer is news and goes too.
+    @Test
+    fun theSameStatementAndAnswer_fromAnotherPhoto_isNotSentAgain() =
+        runTest(dispatcher) {
+            val statement = "Um produto custava R$ 80,00 e teve um aumento de 15%."
+            val notifier = notifier(this)
+            val client =
+                FakeAiClient(
+                    completed(answerJson(number = 1, answer = listOf("B"), statementStart = statement)),
+                    completed(
+                        answerJson(number = 1, answer = listOf("B"), statementStart = "Um produto custava R$ 80,00 e teve um aumento"),
+                    ),
+                    completed(answerJson(number = 1, answer = listOf("D"), statementStart = statement)),
+                )
+            val first = question(2)
+            val again = question(2)
+            val changed = question(2)
+            analyzer(notifier, client).analyze(first.id, AnalysisMode.IMAGE)
+            analyzer(notifier, client).analyze(again.id, AnalysisMode.IMAGE)
+            analyzer(notifier, client).analyze(changed.id, AnalysisMode.IMAGE)
+
+            assertEquals(listOf("Questão 1: B) FTP", "Questão 1: D) SSH"), api.sent.map { it.second })
+            assertEquals(TelegramStatus.NOT_REQUESTED, telegramStatus(again.id))
+        }
+
+    // Phase C: a cut or confusing question goes with the tip and the photo; no question at all, with
+    // the photo too. The camera takes one every 10 s, the chat gets the same one at most once a minute.
+    @Test
+    fun aBadOrMissingQuestion_goesWithThePhoto_atMostOncePerMinute() =
+        runTest(dispatcher) {
+            var now = 0L
+            val notifier =
+                TelegramNotifier(
+                    repository,
+                    tokens,
+                    api,
+                    settings,
+                    FakeTelegramTexts,
+                    this,
+                    pause = {},
+                    clock = { now },
+                    photos = { byteArrayOf(1, 2, 3) },
+                )
+            val cut =
+                answerJson(
+                    number = 3,
+                    type = "cannot_determine",
+                    answer = emptyList(),
+                    needsReview = true,
+                    capture = "cut_off",
+                    tip = "Role a página até as alternativas",
+                    statementStart = "Qual organela celular é a principal",
+                )
+            val none =
+                answerJson(
+                    number = null,
+                    type = "cannot_determine",
+                    answer = emptyList(),
+                    needsReview = true,
+                    capture = "no_question",
+                    tip = "Aponte o celular para a tela",
+                )
+            val client =
+                FakeAiClient(completed(cut), completed(cut), completed(none), completed(none), completed(none), completed(answerJson()))
+
+            suspend fun photoAt(ms: Long) {
+                now = ms
+                analyzer(notifier, client).analyze(question(2).id, AnalysisMode.IMAGE)
+            }
+            photoAt(0)
+            photoAt(10_000)
+            photoAt(20_000)
+            photoAt(30_000)
+            photoAt(81_000)
+            photoAt(90_000)
+
+            assertEquals(
+                listOf(
+                    "Questão 3: não foi possível determinar (revisar)\nDica: Role a página até as alternativas" to 3,
+                    "Nenhuma questão na foto\nDica: Aponte o celular para a tela" to 3,
+                    "Nenhuma questão na foto\nDica: Aponte o celular para a tela" to 3,
+                ),
+                api.photos,
+            )
+            // A good answer stays plain text, without the photo.
+            assertEquals(listOf("Questão 2: C) DNS"), api.sent.map { it.second })
+        }
+
     @Test
     fun theSameQuestion_isNeverSentTwice_evenAfterARestart() =
         runTest(dispatcher) {
@@ -262,5 +351,38 @@ class TelegramNotifierTest {
             assertEquals("Questão 2: C) DNS (revisar)", text(answerJson(needsReview = true)))
             // An unknown letter still goes out, without text.
             assertEquals("Questão 2: Z", text(answerJson(answer = listOf("Z"))))
+        }
+
+    @Test
+    fun theMessage_usesTheTextTheAiRead_andItsTipAboutThePhoto() =
+        runTest(dispatcher) {
+            fun text(
+                json: String,
+                ocr: String? = null,
+            ) = telegramText(storedAiAnswer(json)!!, questionNumber = 8, ocrText = ocr, texts = FakeTelegramTexts)
+
+            // Unlabeled cards: the OCR has no "C)" to find, the AI read the third card.
+            assertEquals("Questão 8: C) Júpiter", text(answerJson(number = 8, answerText = "Júpiter")))
+            // The AI's reading wins over a garbled OCR line.
+            assertEquals("Questão 2: C) DNS", text(answerJson(answerText = "DNS"), ocr = "Questão 2\nQual?\nA) HTTP\nB) FTP\nC) DN5"))
+            // A short answer to type, or a judgment, goes as is.
+            assertEquals("Questão 40: Brasília", text(answerJson(number = 40, answer = listOf("Brasília"), answerText = "Brasília")))
+            assertEquals("Questão 14: Certo", text(answerJson(number = 14, answer = listOf("Certo"))))
+            // A bad photo: the verdict, then the tip on its own line.
+            assertEquals(
+                "Questão 3: não foi possível determinar (revisar)\nDica: Feche a janela que cobre o enunciado",
+                text(
+                    answerJson(
+                        number = 3,
+                        type = "cannot_determine",
+                        answer = emptyList(),
+                        needsReview = true,
+                        capture = "obstructed",
+                        tip = "Feche a janela que cobre o enunciado",
+                    ),
+                ),
+            )
+            // A tip with an "ok" photo is ignored.
+            assertEquals("Questão 2: C", text(answerJson(capture = "ok", tip = "Aproxime o celular")))
         }
 }

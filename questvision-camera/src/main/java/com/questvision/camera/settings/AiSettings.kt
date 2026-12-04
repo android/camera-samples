@@ -88,7 +88,7 @@ data class AiSettings(
     val telegramFramingHints: Boolean = false,
 ) {
     companion object {
-        val requestsPerDayOptions = listOf(10, 20, 50, 75)
+        val requestsPerDayOptions = listOf(10, 20, 50, 75, 200, 500, 1_000)
         val maxOutputTokensOptions = listOf(800, 1_500, 3_000)
         val imageMaxDimensionOptions = listOf(1_280, 1_600, 2_048)
     }

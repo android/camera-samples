@@ -132,7 +132,7 @@ sealed interface AutoEvent {
         val questionId: String,
         override val questionNumber: Int?,
         val answer: List<String>,
-        /** The chosen alternative's text as read by the OCR, when there is exactly one. */
+        /** The chosen alternative's text as read by the AI (or else the OCR), when there is exactly one. */
         val alternativeText: String?,
         val needsReview: Boolean,
     ) : AutoEvent
@@ -297,19 +297,45 @@ class AutoAnalysisCoordinator
             _state.update { it.copy(phase = phaseNow(), pauseReason = null, queued = 0) }
         }
 
-        /** A validated new question of the session; sent when its turn comes, if every check passes. */
+        /**
+         * A new question of the session; sent when its turn comes, if every check passes. Always as the
+         * photo: the AI reads it (unlabeled alternatives, formulas, accents the OCR loses) and says when
+         * the photo itself is the problem, so a capture is never held back for the local reading alone.
+         */
         fun submit(
             question: QuestionEntity,
             assessment: QuestionAssessment,
         ) {
-            if (!active || !assessment.usable || !seen.add(question.id)) return
+            if (!active || !assessment.sendable || !seen.add(question.id)) return
             // A question from another session (the pending backlog) is never sent automatically.
             if (sessionId != null && question.sessionId != sessionId) return
             if (!settings.load().processAutomaticCaptures) return
-            queue.addLast(Item(question.id, assessment.mode, question.questionNumber ?: assessment.questionNumber))
+            queue.addLast(Item(question.id, AnalysisMode.IMAGE, question.questionNumber ?: assessment.questionNumber))
             _state.update { it.copy(queued = queue.size, lastEvent = AutoEvent.Queued(assessment.questionNumber)) }
             kick()
         }
+
+        /**
+         * A periodic photo of the session (one every few seconds): sent as is, with no local check, so
+         * the AI reads every photo and says when there is no question or the photo is bad. See
+         * [readyForPhoto] for when the next one should be taken.
+         */
+        fun submitPhoto(question: QuestionEntity) {
+            if (!active || !seen.add(question.id)) return
+            if (sessionId != null && question.sessionId != sessionId) return
+            if (!settings.load().processAutomaticCaptures) return
+            queue.addLast(Item(question.id, AnalysisMode.IMAGE, question.questionNumber))
+            _state.update { it.copy(queued = queue.size, lastEvent = AutoEvent.Queued(question.questionNumber)) }
+            kick()
+        }
+
+        /**
+         * Whether a new periodic photo would be sent right away: the session may send (consented, not
+         * paused or stopped by a limit or an error) and nothing is queued or in flight. Photos are not
+         * taken otherwise, so no backlog of outdated screens builds up and nothing piles up unsent.
+         */
+        val readyForPhoto: Boolean
+            get() = canSend && consented && policy.realRequestsAllowed && worker?.isActive != true && queue.isEmpty()
 
         fun reportIncomplete(assessment: QuestionAssessment) {
             if (!active) return
@@ -400,9 +426,10 @@ class AutoAnalysisCoordinator
                             questionNumber = result.answer.questionNumber ?: item.questionNumber,
                             answer = result.answer.answer,
                             alternativeText =
-                                result.answer.answer
-                                    .singleOrNull()
-                                    ?.let { alternativeText(row.ocrText, it) },
+                                result.answer.answerText
+                                    ?: result.answer.answer
+                                        .singleOrNull()
+                                        ?.let { alternativeText(row.ocrText, it) },
                             needsReview = result.answer.needsReview,
                         )
                     val cost =

@@ -103,7 +103,8 @@ class AutoSendTest {
     @Test
     fun switchedOn_everyNewQuestionIsSent_withNoCapPerSession() =
         runTest(dispatcher) {
-            val client = FakeAiClient(completed())
+            // Answers to review: a question answered well isn't sent again in the session (phase B).
+            val client = FakeAiClient(completed(answerJson(needsReview = true)))
             val auto = session(client, this)
 
             repeat(12) { i -> auto.submit(question(1 + i % 3), assessment(1 + i % 3)) }

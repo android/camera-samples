@@ -27,7 +27,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -83,12 +85,20 @@ sealed interface TelegramChatResult {
     ) : TelegramChatResult
 }
 
-/** The two Bot API calls the app makes. One HTTP request per call: never retries. */
+/** The Bot API calls the app makes. One HTTP request per call: never retries. */
 interface TelegramApi {
     suspend fun sendMessage(
         token: TelegramToken,
         chatId: Long,
         text: String,
+    ): TelegramSendResult
+
+    /** A JPEG with [caption] (plain text, cut to Telegram's 1024 characters). */
+    suspend fun sendPhoto(
+        token: TelegramToken,
+        chatId: Long,
+        jpeg: ByteArray,
+        caption: String,
     ): TelegramSendResult
 
     suspend fun latestPrivateChat(token: TelegramToken): TelegramChatResult
@@ -113,11 +123,32 @@ class TelegramClient
                     put("chat_id", chatId)
                     put("text", text)
                 }
-            return when (val reply = call(token, "sendMessage", body)) {
+            return sent(call(token, "sendMessage", body))
+        }
+
+        override suspend fun sendPhoto(
+            token: TelegramToken,
+            chatId: Long,
+            jpeg: ByteArray,
+            caption: String,
+        ): TelegramSendResult {
+            val boundary = "QuestVision" + UUID.randomUUID().toString().replace("-", "")
+            val body =
+                multipartBody(
+                    boundary,
+                    fields = listOf("chat_id" to chatId.toString(), "caption" to caption.take(MAX_CAPTION_CHARS)),
+                    fileField = "photo",
+                    fileName = "captura.jpg",
+                    jpeg = jpeg,
+                )
+            return sent(call(token, "sendPhoto", body, "multipart/form-data; boundary=$boundary", PHOTO_READ_TIMEOUT_MS))
+        }
+
+        private fun sent(reply: Reply): TelegramSendResult =
+            when (reply) {
                 is Reply.Ok -> TelegramSendResult.Sent((reply.result as? JsonObject)?.long("message_id"))
                 is Reply.Error -> TelegramSendResult.Failed(reply.error, reply.httpStatus)
             }
-        }
 
         override suspend fun latestPrivateChat(token: TelegramToken): TelegramChatResult {
             // Reading updates doesn't confirm them (no offset), so it changes nothing on Telegram's side.
@@ -163,15 +194,23 @@ class TelegramClient
             token: TelegramToken,
             method: String,
             body: JsonObject,
+        ): Reply = call(token, method, body.toString().toByteArray(Charsets.UTF_8), "application/json", READ_TIMEOUT_MS)
+
+        private suspend fun call(
+            token: TelegramToken,
+            method: String,
+            body: ByteArray,
+            contentType: String,
+            readTimeoutMs: Int,
         ): Reply {
             val response =
                 try {
                     transport.post(
                         url = "$TELEGRAM_API/bot${token.value}/$method",
-                        headers = mapOf("Content-Type" to "application/json"),
-                        body = body.toString().toByteArray(Charsets.UTF_8),
+                        headers = mapOf("Content-Type" to contentType),
+                        body = body,
                         connectTimeoutMs = CONNECT_TIMEOUT_MS,
-                        readTimeoutMs = READ_TIMEOUT_MS,
+                        readTimeoutMs = readTimeoutMs,
                     )
                 } catch (exc: CancellationException) {
                     throw exc
@@ -198,3 +237,35 @@ class TelegramClient
     }
 
 private fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitive)?.longOrNull
+
+/** Telegram's longest photo caption. */
+private const val MAX_CAPTION_CHARS = 1_024
+
+/** Uploading a photo takes longer than a text message. */
+private const val PHOTO_READ_TIMEOUT_MS = 40_000
+
+/** A multipart/form-data body: [fields] as text parts, then [jpeg] as the file part [fileField]. */
+internal fun multipartBody(
+    boundary: String,
+    fields: List<Pair<String, String>>,
+    fileField: String,
+    fileName: String,
+    jpeg: ByteArray,
+): ByteArray =
+    ByteArrayOutputStream()
+        .apply {
+            fun line(text: String = "") = write((text + "\r\n").toByteArray(Charsets.UTF_8))
+            for ((name, value) in fields) {
+                line("--$boundary")
+                line("Content-Disposition: form-data; name=\"$name\"")
+                line()
+                line(value)
+            }
+            line("--$boundary")
+            line("Content-Disposition: form-data; name=\"$fileField\"; filename=\"$fileName\"")
+            line("Content-Type: image/jpeg")
+            line()
+            write(jpeg)
+            line()
+            line("--$boundary--")
+        }.toByteArray()

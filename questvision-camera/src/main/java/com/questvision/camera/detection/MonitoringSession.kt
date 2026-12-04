@@ -107,6 +107,16 @@ class MonitoringSession(
     var stats: MonitoringStats = MonitoringStats()
         private set
 
+    /** Counts a periodic photo (taken on a timer, not on a detected change): requested, and saved or failed. */
+    fun countPeriodicPhoto(saved: Boolean) {
+        stats =
+            stats.copy(
+                capturesRequested = stats.capturesRequested + 1,
+                capturesSaved = stats.capturesSaved + if (saved) 1 else 0,
+                capturesFailed = stats.capturesFailed + if (saved) 0 else 1,
+            )
+    }
+
     /** New questions of this session confirmed on disk. */
     val autoCaptureCount: Int get() = stats.capturesSaved
 

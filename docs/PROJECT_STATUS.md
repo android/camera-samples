@@ -2889,6 +2889,137 @@ quando as capturas de 10/11 chegaram, e não pela instalação. A foto está em 
 Builds e `spotlessCheck` ✅. Instalada com `install -r` em 2026-11-14 às 03:14. Instrumentados
 pendentes: um app externo estava em primeiro plano.
 
+## 3w. Fase B: o GPT lê a foto e avalia a captura (2026-11-19, não commitada)
+
+**Por que:** teste de 2026-11-19 com a página `docs/test-pages/formatos-de-questoes.html`
+(telas 1–12, 25 fotos). Resultado: 6 acertos, 1 erro, 5 questões nunca enviadas, 4 chamadas
+desperdiçadas.
+
+- **Validação local rígida demais:** a questão era descartada quando o OCR perdia uma letra ou um
+  sinal. Exemplos: `C 1822`, `BPantanal`, rótulos `a)` sumidos, cards sem letra lidos fora de ordem.
+  Isso afetou as questões 2, 8, 9, 10, 11 e 12.
+- **Mesma questão reenviada:** a questão 1 foi enviada 3 vezes, porque o texto do OCR variava
+  (`8O,00`, `10o,00`). A questão 3 foi reenviada com o KWrite cobrindo o enunciado.
+- **Grafia perdida no OCR:** na questão 5, "exceção" virou "exceçao", e o modelo respondeu "nenhuma
+  correta".
+- **Dados da auditoria:** `~/Documentos/QuestVision-auditoria-2026-11-19`.
+
+**O que mudou:**
+
+1. **Toda captura automática que mostra uma questão vai como imagem ao GPT**
+   (`QuestionAssessment.sendable`). Por decisão do usuário, uma questão é um enunciado com
+   alternativas, ou só um enunciado se for dissertativa ou de resposta digitada. Um título
+   "Questão N" sozinho nunca basta, e também não é obrigatório.
+   - **Com alternativas:** linhas de alternativa e enunciado (sem `NO_STATEMENT`).
+   - **Sem alternativas:** um enunciado que pergunta. Isso significa um "?" que fecha frase (não o
+     de endereços) ou um comando ("assinale", "explique", "calcule", "cite"…), com pelo menos
+     6 palavras (`openStatement`). O "Questão N" de uma linha é descartado, e o que vem depois dele
+     conta ("Questão 11. Qual é a raiz…").
+   - A validação local deixou de barrar o envio. `usable` só diz se a leitura local saiu completa.
+   - O monitoramento trata a captura enviável como completa, então a mesma tela não é fotografada de
+     novo.
+   - **Conferido com as 24 leituras reais de OCR do teste:** 23 seriam enviadas, entre elas as
+     questões 8, 9 e 11, antes descartadas. Fica de fora só a foto em que o KWrite cobria a
+     questão: título e meio enunciado, sem pergunta nem alternativas.
+2. **Foto inteira como alternativa ao recorte:** se a região da questão não é encontrada, vai a foto
+   inteira na orientação certa (`JpegQuestionImageEncoder`). O aviso do primeiro envio diz isso.
+3. **O prompt pede ao GPT para:**
+   - ignorar navegador, painéis e outras janelas;
+   - chamar de A, B, C… as alternativas sem letra, na ordem da tela;
+   - responder Certo/Errado pela palavra e dar resposta curta para questão aberta;
+   - ignorar marcações já feitas na tela.
+4. **O esquema ganhou três campos:**
+   - `answer_text`: texto da alternativa escolhida;
+   - `capture_status`: `ok`, `cut_off`, `blurry`, `obstructed`, `glare` ou `no_question`;
+   - `capture_tip`: dica curta.
+
+   São opcionais na leitura, então as respostas antigas continuam válidas.
+5. **Telegram:**
+   - "Questão N: B) texto", com o texto lido pelo GPT (o do OCR fica de reserva);
+   - resposta curta sem letra;
+   - quando a foto tem problema, "Dica: …" numa linha própria.
+6. **Repetição reconhecida pelo conteúdo, nunca pelo número:**
+   - **Antes da chamada:** uma questão da sessão já respondida sem revisão, com o mesmo conteúdo no
+     OCR (`sameQuestion`, enunciado e alternativas), não é enviada de novo. Depois de uma resposta
+     "revisar", uma foto melhor ainda vai.
+   - **Antes do Telegram:** o GPT devolve `statement_start` (as primeiras 12 palavras do enunciado).
+     Se a sessão já enviou uma resposta igual à mesma questão (as 10 primeiras palavras
+     normalizadas), a mensagem não se repete. Uma resposta diferente sai.
+   - **Limite conhecido:** nas fotos reais, o OCR varia demais (`R$`/`RS`, `100,00`/`10o,00`, linhas
+     do navegador), e a comparação local, rígida de propósito para nunca juntar duas questões, não
+     reconheceu nenhum dos 12 pares testados. Uma foto repetida ainda gera uma chamada paga; só a
+     mensagem repetida é evitada.
+
+**Custo:** toda chamada automática agora leva imagem (até 2048 px), mais cara que texto. Os tokens
+de cada chamada ficam em `ai_requests` para medir.
+
+**Testes:** JVM 341/341 (10 novos):
+
+- campos novos, respostas antigas e começo do enunciado;
+- texto da alternativa e dica no Telegram;
+- mensagem repetida não reenviada;
+- questão incompleta enviada como imagem;
+- tela sem questão não enviada;
+- mesma questão não reenviada;
+- mesmo número com outra questão enviada;
+- enunciado que pergunta sem alternativas é enviável;
+- título sem enunciado não é.
+
+Também foram atualizados os testes que esperavam modo texto.
+
+## 3x. Fase C: uma foto a cada 10 s, todas para o GPT (2026-11-19, não commitada)
+
+**Por que:** na auditoria da sessão de 18:50 (9 telas), só 5 viraram resposta, e 4 se perderam sem
+aviso. Dados em `~/Documentos/QuestVision-auditoria-2026-11-19b`.
+
+- **Questões pequenas ou no canto:** trocar de questão mudou só 5,4–5,9 % da imagem, abaixo do limite
+  de 6 % da detecção de mudança.
+- **Descarte silencioso:** questões já respondidas em outra sessão foram apagadas sem mensagem.
+- **Imagem instável:** a imagem mexeu por 13 s sem estabilizar, e a dica só sai depois de 15 s.
+
+**Decisão do usuário:**
+
+- foto a cada 10 s, todas enviadas ao GPT, inclusive de tela repetida;
+- quando a questão estiver confusa ou cortada, Telegram com o que fazer e a foto;
+- quando não houver questão, aviso com foto no máximo uma vez por minuto;
+- a detecção por mudança sai do fluxo automático.
+
+**O que mudou:**
+
+1. **Foto periódica** (`QuestVisionCameraViewModel.takePeriodicPhoto`, `PHOTO_INTERVAL_MS` = 10 s,
+   pelo relógio dos quadros).
+   - Não passa pelo detector nem pelo OCR local. A foto vai inteira ao fluxo da IA
+     (`AutoAnalysisCoordinator.submitPhoto`), recortada à questão quando a região é achada.
+   - A próxima foto espera a resposta anterior (`readyForPhoto`), então não se forma fila de telas
+     velhas.
+   - Nenhuma foto é tirada enquanto o envio estiver pausado, parado por limite ou erro, ou sem
+     consentimento.
+   - `photoIntervalMs = null` volta ao gatilho antigo, que só os testes antigos usam.
+2. **Sem pulo de repetição antes da chamada:** o `answeredInSession` foi removido. A mensagem
+   repetida no Telegram continua barrada pelo começo do enunciado.
+3. **Telegram com foto** (`TelegramApi.sendPhoto`, multipart montado à mão, `JpegCapturePhotos` com
+   1280 px):
+   - **Questão cortada, borrada, coberta, com reflexo ou indeterminada:** resposta e dica, com a
+     foto. A mesma questão com o mesmo veredito vai no máximo 1 vez por minuto.
+   - **"Nenhuma questão na foto":** com a dica e a foto, no máximo 1 vez por minuto.
+   - **Resposta boa:** continua só texto.
+4. **Limite diário:** novas opções de 200, 500 e 1000. Com 6 fotos por minuto, 75 por dia acabam em
+   cerca de 12 minutos.
+
+**Custo medido em 18:50:** cerca de 1.420 tokens com a foto recortada e cerca de 3.860 com a foto
+inteira. Isso dá perto de US$ 0,0005 por chamada no `gpt-6-luna`, ou uns US$ 0,18 por hora se todas
+as fotos forem ao GPT.
+
+**Testes:** JVM 345/345.
+
+- **Novos:**
+  - foto a cada 10 s enviada;
+  - nenhuma foto enquanto aguarda resposta ou com o envio desligado;
+  - foto com dica e limite de 1 por minuto;
+  - envio multipart;
+  - toda foto enviada e a próxima esperando a resposta.
+- **Substituído:** o teste do pulo de repetição.
+
 ## 4. Funcionalidades implementadas
 
 - Identidade QuestVision AI (nome do app, `applicationId` `com.questvision.ai`, título na tela).
@@ -3081,7 +3212,7 @@ Por isso não há logs registrados aqui.
 - O cabeçalho de licença exigido pelo Spotless atribui também os arquivos novos ao "The Android Open
   Source Project"; para mudar, edite `spotless/copyright.kt`.
 
-## 9. Próximas etapas (atualizado em 2026-11-14)
+## 9. Próximas etapas (atualizado em 2026-11-19)
 
 Concluído:
 
@@ -3094,7 +3225,10 @@ Concluído:
 
 Pendente:
 
-1. **Teste real das melhorias da auditoria** (seção 3v) numa sessão com o site de prova.
+1. **Teste real da fase C** (seção 3x):
+   - limite diário em 500 ou 1000 nas configurações;
+   - as 60 telas de `docs/test-pages/formatos-de-questoes.html`;
+   - medir o custo por hora em `ai_requests`.
 2. **Versão final assinada:**
    - criar a keystore e o `keystore.properties` locais (o build já os lê);
    - gerar `assembleRelease`;

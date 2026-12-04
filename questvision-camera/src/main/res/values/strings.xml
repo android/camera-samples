@@ -179,7 +179,7 @@
     <string name="questvision_storage_low">Little free storage: monitoring paused so no capture fails</string>
     <string name="questvision_ai_reject_busy">Another question is being analyzed; try again when it finishes</string>
     <string name="questvision_ai_confirm_each">Send this question to OpenAI (%1$s, %2$s)? It uses credits from your account: up to about US$ %3$s per request (approximate, not a cap).</string>
-    <string name="questvision_ai_confirm_image_suffix">" Plus the image, which is not estimated. Only the question\'s crop is sent."</string>
+    <string name="questvision_ai_confirm_image_suffix">" Plus the image, which is not estimated. Only the question\'s crop is sent, or the whole photo when the question can\'t be located in it."</string>
     <string name="questvision_review_back">Back</string>
     <string name="questvision_photo_missing">This photo is no longer on the phone. The AI\'s answer and the request record were kept: open them with the AI button.</string>
     <string name="questvision_discard_refused">Not discarded: the AI is analyzing this question. Try again when it finishes.</string>
@@ -233,13 +233,15 @@
     <string name="questvision_telegram_last_sent">Last: question %1$s sent at %2$s</string>
     <string name="questvision_telegram_last_unknown">Last: question %1$s at %2$s, no reply from Telegram (not resent)</string>
     <string name="questvision_telegram_last_failed">Last: question %1$s not sent at %2$s (%3$s)</string>
-    <string name="questvision_telegram_privacy">Only the question number, the letter and the alternative\'s text are sent, never the statement or the photo. Each answer is sent once, and answers from before sending was switched on are never sent. The token is stored encrypted on this phone.</string>
+    <string name="questvision_telegram_privacy">Only the question number, the letter and the alternative\'s text are sent, never the statement. The photo goes only when the question is cut or hard to read, or when there is none (at most once a minute), so you can see what the camera sees. Each answer is sent once, and answers from before sending was switched on are never sent. The token is stored encrypted on this phone.</string>
     <string name="questvision_telegram_numbered">Question %1$d: %2$s</string>
     <string name="questvision_telegram_unnumbered">Question: %1$s</string>
     <string name="questvision_telegram_needs_review">%1$s (check it)</string>
+    <string name="questvision_telegram_with_tip">%1$s\nTip: %2$s</string>
     <string name="questvision_telegram_none_correct">no correct alternative</string>
     <string name="questvision_telegram_cannot_determine">could not be determined</string>
     <string name="questvision_telegram_test">QuestVision AI: test message. The answers will arrive here.</string>
+    <string name="questvision_telegram_no_question">No question in the photo</string>
     <string name="questvision_telegram_framing_hints">Send framing tips</string>
     <string name="questvision_telegram_framing_hints_notice">While monitoring, short tips such as \"Framing: turn ← left\" or \"no question\" when the question isn\'t captured whole. At most one every 20 s (the same one every 30 s); only the tip is sent, never what is on the screen. Needs answers to Telegram switched on.</string>
     <string name="questvision_framing_title">Framing</string>

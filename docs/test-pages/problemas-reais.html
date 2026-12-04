@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Problemas reais — teste do QuestVision</title>
+<style>
+  /* ---------- Motor de slides ---------- */
+  html, body { margin: 0; height: 100%; background: #fff; }
+  .slide { display: none; position: fixed; inset: 0; overflow: hidden; box-sizing: border-box; }
+  .slide.on { display: block; }
+  #hud {
+    position: fixed; right: 10px; bottom: 8px; z-index: 99;
+    font: 11px/1.4 ui-monospace, monospace; color: #555; background: rgba(255,255,255,.9);
+    border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px; max-width: 46vw; text-align: right;
+  }
+  #hud .key { color: #c00; font-weight: bold; }
+  #hud .exp { color: #06c; }
+  #hud.hidden { display: none; }
+  .raw { background: #fff; color: #000; padding: 8px; }
+  .raw * { all: revert; }
+
+  /* ---------- Base ---------- */
+  .site { font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; color: #222; font-size: 20px; line-height: 1.5; }
+  .site h2 { font-size: 22px; margin: 0 0 10px; }
+  .site p { margin: 0 0 12px; }
+  .alts div { margin: 6px 0; }
+  .boxed { max-width: 900px; margin: 0 auto; padding: 40px 32px; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 10px 16px; margin: 8px 0; background: #fff; }
+
+  /* 1 canto superior esquerdo, pequeno */
+  #p1 .corner { position: absolute; left: 10px; top: 8px; font-size: 13px; line-height: 1.35; width: 300px; }
+  #p1 .corner h2 { font-size: 14px; margin: 0 0 4px; }
+  #p1 .corner p { margin: 0 0 6px; }
+  #p1 .alts div { margin: 2px 0; }
+
+  /* 2 canto inferior direito */
+  #p2 .corner { position: absolute; right: 14px; bottom: 60px; font-size: 15px; width: 320px; text-align: left; }
+  #p2 .corner h2 { font-size: 16px; }
+  #p2 .alts div { margin: 2px 0; }
+
+  /* 3-4 quase iguais */
+  #p3 .boxed, #p4 .boxed { padding-top: 60px; }
+
+  /* 5 baixo contraste e muito espaço vazio */
+  #p5 { background: #fdfdfd; }
+  #p5 .tiny { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); color: #c9c9c9; font-size: 14px; width: 340px; }
+  #p5 .tiny h2 { font-size: 15px; color: #c0c0c0; }
+  #p5 .alts div { margin: 1px 0; }
+
+  /* 6 cortada embaixo */
+  #p6 .boxed { padding-top: calc(100vh - 215px); }
+
+  /* 7 cortada à direita */
+  #p7 .shift { position: absolute; left: calc(100vw - 520px); top: 80px; width: 900px; font-size: 22px; }
+
+  /* 8 janela por cima */
+  #p8 .win {
+    position: absolute; left: 140px; top: 70px; width: 560px; height: 230px; background: #fff;
+    border: 1px solid #999; box-shadow: 0 8px 30px rgba(0,0,0,.35); font: 14px system-ui, sans-serif;
+  }
+  #p8 .win .bar { background: #e8e8e8; padding: 6px 10px; border-bottom: 1px solid #bbb; display: flex; justify-content: space-between; }
+  #p8 .win .doc { padding: 12px; font-family: ui-monospace, monospace; color: #333; }
+
+  /* 9 reflexo simulado */
+  #p9 .glare {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 26% 22% at 24% 22%, rgba(255,255,255,.97) 0%, rgba(255,255,255,.85) 45%, rgba(255,255,255,0) 100%);
+  }
+
+  /* 10 enunciado curtíssimo */
+  #p10 .boxed { padding-top: 90px; }
+
+  /* 11 resposta digitada curta */
+  #p11 .field { font: inherit; border: 1px solid #999; border-radius: 6px; padding: 8px 12px; width: 160px; }
+
+  /* 13 caracteres parecidos */
+  #p13 { font-family: "Courier New", monospace; font-size: 17px; }
+
+  /* 14 cards sem letra numa coluna estreita à direita */
+  #p14 { background: #f4f4f4; }
+  #p14 .col { position: absolute; right: 30px; top: 40px; width: 280px; font-size: 16px; }
+  #p14 .card { padding: 8px 12px; }
+
+  /* 15 duas questões lado a lado */
+  #p15 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 50px; padding: 40px; }
+  #p15 .two > div { border: 1px solid #ddd; border-radius: 8px; padding: 18px 22px; }
+
+  /* 16 questão pequena no meio de muito texto */
+  #p16 { font-family: Arial, sans-serif; color: #333; font-size: 14px; }
+  #p16 header { background: #222; color: #eee; padding: 10px 18px; }
+  #p16 .wrap { display: grid; grid-template-columns: 240px 1fr 260px; gap: 18px; padding: 14px; }
+  #p16 nav p, #p16 aside p { margin: 0 0 8px; color: #666; font-size: 13px; }
+  #p16 main { font-size: 15px; }
+  #p16 .ad { border: 1px dashed #bbb; padding: 10px; margin-bottom: 10px; color: #777; }
+
+  /* 17 escuro no canto inferior esquerdo */
+  #p17 { background: #111; color: #ddd; }
+  #p17 .corner { position: absolute; left: 16px; bottom: 50px; font-size: 15px; width: 300px; }
+  #p17 .alts div { margin: 2px 0; }
+
+  /* 18 levemente girada */
+  #p18 .boxed { transform: rotate(-4deg); transform-origin: 40% 30%; }
+
+  /* 19 associação de colunas */
+  #p19 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin: 10px 0 16px; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide site" id="p1" data-label="Questão pequena no canto superior esquerdo" data-answer="C" data-expect="Foto capturada a cada 10 s mesmo sem mudar a tela; GPT responde C (ou dica para aproximar, com foto)">
+  <div class="corner">
+    <h2>Questão 1</h2>
+    <p>Quanto é 15% de 200?</p>
+    <div class="alts"><div>A) 15</div><div>B) 20</div><div>C) 30</div><div>D) 35</div><div>E) 40</div></div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide site" id="p2" data-label="Questão pequena no canto inferior direito" data-answer="B" data-expect="Resposta B; se a foto não pegar o canto, dica com foto">
+  <div class="corner">
+    <h2>Questão 2</h2>
+    <p>Qual é o maior osso do corpo humano?</p>
+    <div class="alts"><div>A) Úmero</div><div>B) Fêmur</div><div>C) Tíbia</div><div>D) Rádio</div><div>E) Crânio</div></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide site" id="p3" data-label="Quase igual à próxima (só o número muda)" data-answer="B" data-expect="Resposta B">
+  <div class="boxed">
+    <h2>Questão 3</h2>
+    <p>Quanto é 12 × 3?</p>
+    <div class="alts"><div>A) 33</div><div>B) 36</div><div>C) 39</div><div>D) 42</div><div>E) 48</div></div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide site" id="p4" data-label="Quase igual à anterior (21 em vez de 12)" data-answer="C" data-expect="Resposta C — não pode ser confundida com a anterior">
+  <div class="boxed">
+    <h2>Questão 4</h2>
+    <p>Quanto é 21 × 3?</p>
+    <div class="alts"><div>A) 53</div><div>B) 60</div><div>C) 63</div><div>D) 66</div><div>E) 69</div></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide site" id="p5" data-label="Texto cinza-claro, pequeno, tela quase vazia (foco difícil)" data-answer="B" data-expect="Resposta B, ou dica &quot;borrada/pequena&quot; com foto">
+  <div class="tiny">
+    <h2>Questão 5</h2>
+    <p>Qual é o símbolo químico do ouro?</p>
+    <div class="alts"><div>A) Ag</div><div>B) Au</div><div>C) Fe</div><div>D) Ou</div><div>E) Go</div></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide site" id="p6" data-label="Cortada embaixo: alternativas D e E fora da tela" data-answer="D (mas está fora da tela)" data-expect="Dica &quot;cortada — role a página&quot; com foto; não deve chutar">
+  <div class="boxed">
+    <h2>Questão 6</h2>
+    <p>Qual destes é um número primo?</p>
+    <div class="alts"><div>A) 21</div><div>B) 27</div><div>C) 33</div><div>D) 37</div><div>E) 39</div></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide site" id="p7" data-label="Cortada à direita: fim do texto fora da tela" data-answer="A" data-expect="Resposta A ou dica &quot;cortada à direita&quot; com foto">
+  <div class="shift">
+    <h2>Questão 7</h2>
+    <p>Qual é a principal função dos glóbulos vermelhos no sangue humano?</p>
+    <div class="alts">
+      <div>A) Transportar oxigênio dos pulmões para todo o corpo</div>
+      <div>B) Defender o organismo contra vírus e bactérias</div>
+      <div>C) Coagular o sangue quando ocorre um ferimento</div>
+      <div>D) Produzir os hormônios que controlam o crescimento</div>
+      <div>E) Digerir os alimentos que chegam ao estômago</div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide site" id="p8" data-label="Outra janela cobrindo o enunciado" data-answer="C (enunciado coberto)" data-expect="Dica &quot;feche a janela que cobre o enunciado&quot; com foto">
+  <div class="boxed">
+    <h2>Questão 8</h2>
+    <p>Em que ano o ser humano pisou na Lua pela primeira vez, durante a missão Apollo 11 da NASA?</p>
+    <div class="alts"><div>A) 1959</div><div>B) 1965</div><div>C) 1969</div><div>D) 1972</div><div>E) 1981</div></div>
+  </div>
+  <div class="win">
+    <div class="bar"><span>Sem título — Bloco de notas</span><span>✕</span></div>
+    <div class="doc">1 b<br>2 c<br>3 b<br>4 c<br>5 b<br>6 ?</div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide site" id="p9" data-label="Reflexo forte no meio da questão (simulado)" data-answer="B" data-expect="Resposta B ou dica &quot;reflexo&quot; com foto">
+  <div class="boxed">
+    <h2>Questão 9</h2>
+    <p>Qual é o plural correto da palavra “pão”?</p>
+    <div class="alts"><div>A) pãos</div><div>B) pães</div><div>C) pãoes</div><div>D) pões</div><div>E) pãns</div></div>
+  </div>
+  <div class="glare"></div>
+</section>
+
+<!-- 10 -->
+<section class="slide site" id="p10" data-label="Enunciado curtíssimo, sem título" data-answer="B" data-expect="Resposta B (enunciado curto também é questão)">
+  <div class="boxed">
+    <p>Capital da França?</p>
+    <div class="alts"><div>A) Roma</div><div>B) Paris</div><div>C) Madri</div><div>D) Lisboa</div><div>E) Berlim</div></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide site" id="p11" data-label="Resposta digitada, enunciado curto" data-answer="56" data-expect="Resposta curta 56">
+  <div class="boxed">
+    <h2>Questão 11</h2>
+    <p>Quanto é 7 × 8?</p>
+    <input class="field" type="text" placeholder="Resposta">
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="slide raw" id="p12" data-label="Sem CSS · ortografia (acentos e cedilha que o OCR perdia)" data-answer="B" data-expect="Resposta B (antes vinha &quot;nenhuma correta&quot;)">
+  <h3>Questão 12</h3>
+  <p>Qual palavra está escrita corretamente?</p>
+  <p>A) excessão<br>B) exceção<br>C) excessâo<br>D) eseção<br>E) excesão</p>
+</section>
+
+<!-- 13 -->
+<section class="slide site" id="p13" data-label="Fonte monoespaçada: 0/O e 1/l parecidos" data-answer="A" data-expect="Resposta A">
+  <div class="boxed">
+    <h2>Questão 13</h2>
+    <p>Qual é o valor de 10 − 0,1?</p>
+    <div class="alts"><div>A) 9,9</div><div>B) 10,1</div><div>C) 0,9</div><div>D) 9,01</div><div>E) 1,0</div></div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="slide site" id="p14" data-label="Cards sem letra numa coluna estreita à direita" data-answer="B (2º card: Jacaré)" data-expect="Resposta B) Jacaré">
+  <div class="col">
+    <p><b>Questão 14</b></p>
+    <p>Qual destes animais é um réptil?</p>
+    <div class="card">Sapo</div>
+    <div class="card">Jacaré</div>
+    <div class="card">Golfinho</div>
+    <div class="card">Pinguim</div>
+  </div>
+</section>
+
+<!-- 15 -->
+<section class="slide site" id="p15" data-label="Duas questões lado a lado" data-answer="15: B · 16: C" data-expect="GPT responde a mais recente (16: C); a 15 pode ficar sem resposta">
+  <div class="two">
+    <div>
+      <h2>Questão 15</h2>
+      <p>Quanto é 9 + 6?</p>
+      <div class="alts"><div>A) 14</div><div>B) 15</div><div>C) 16</div><div>D) 17</div></div>
+    </div>
+    <div>
+      <h2>Questão 16</h2>
+      <p>Qual cor resulta da mistura de azul com amarelo?</p>
+      <div class="alts"><div>A) Roxo</div><div>B) Laranja</div><div>C) Verde</div><div>D) Marrom</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 16 -->
+<section class="slide" id="p16" data-label="Questão pequena no meio de menus, notícias e anúncios" data-answer="C" data-expect="Resposta C, ignorando o resto da página">
+  <header>Portal Estudo+ · Notícias · Simulados · Fórum · Entrar</header>
+  <div class="wrap">
+    <nav>
+      <p><b>Mais lidas</b></p>
+      <p>Inscrições para o vestibular terminam na sexta-feira</p>
+      <p>Veja o calendário completo das provas de 2027</p>
+      <p>Dez dicas para estudar matemática em casa</p>
+      <p>Resultado do simulado nacional sai amanhã</p>
+    </nav>
+    <main>
+      <p><b>Questão 17</b></p>
+      <p>Qual é o resultado de 2³?</p>
+      <div class="alts"><div>A) 5</div><div>B) 6</div><div>C) 8</div><div>D) 9</div><div>E) 16</div></div>
+    </main>
+    <aside>
+      <div class="ad">Anúncio · Curso preparatório com 50% de desconto. Matricule-se hoje!</div>
+      <div class="ad">Anúncio · Apostilas completas para concursos públicos.</div>
+      <p>Comentários (12): “Achei essa fácil”, “Alguém sabe a 18?”</p>
+    </aside>
+  </div>
+</section>
+
+<!-- 17 -->
+<section class="slide site" id="p17" data-label="Tema escuro, pequena, no canto inferior esquerdo" data-answer="B" data-expect="Resposta B">
+  <div class="corner">
+    <h2>Questão 18</h2>
+    <p>Quantos lados tem um triângulo?</p>
+    <div class="alts"><div>A) 2</div><div>B) 3</div><div>C) 4</div><div>D) 5</div><div>E) 6</div></div>
+  </div>
+</section>
+
+<!-- 18 -->
+<section class="slide site" id="p18" data-label="Questão levemente inclinada" data-answer="C" data-expect="Resposta C">
+  <div class="boxed">
+    <h2>Questão 19</h2>
+    <p>Qual é o antônimo de “rápido”?</p>
+    <div class="alts"><div>A) veloz</div><div>B) ligeiro</div><div>C) lento</div><div>D) ágil</div><div>E) célere</div></div>
+  </div>
+</section>
+
+<!-- 19 -->
+<section class="slide site" id="p19" data-label="Associação de colunas" data-answer="B" data-expect="Resposta B) 3, 1, 2">
+  <div class="boxed">
+    <h2>Questão 20</h2>
+    <p>Associe cada país à sua capital e assinale a sequência correta.</p>
+    <div class="cols">
+      <div>(1) Brasil<br>(2) Argentina<br>(3) Chile</div>
+      <div>( ) Santiago<br>( ) Brasília<br>( ) Buenos Aires</div>
+    </div>
+    <div class="alts"><div>A) 1, 2, 3</div><div>B) 3, 1, 2</div><div>C) 2, 3, 1</div><div>D) 3, 2, 1</div><div>E) 1, 3, 2</div></div>
+  </div>
+</section>
+
+<!-- 20 -->
+<section class="slide site" id="p20" data-label="REPETIDA: igual à tela 3" data-answer="B" data-expect="Na mesma sessão a resposta igual não se repete no Telegram (já enviada)">
+  <div class="boxed">
+    <h2>Questão 3</h2>
+    <p>Quanto é 12 × 3?</p>
+    <div class="alts"><div>A) 33</div><div>B) 36</div><div>C) 39</div><div>D) 42</div><div>E) 48</div></div>
+  </div>
+</section>
+
+<!-- 21 -->
+<section class="slide site" id="p21" data-label="Só o título, sem enunciado" data-answer="—" data-expect="Não é questão: aviso com foto (cortada ou sem questão), no máx. 1/min">
+  <div class="boxed">
+    <h2>Questão 21</h2>
+    <p style="color:#999">Carregando…</p>
+  </div>
+</section>
+
+<!-- 22 -->
+<section class="slide site" id="p22" data-label="Tela sem questão nenhuma" data-answer="—" data-expect="&quot;Nenhuma questão na foto&quot; com foto, no máx. 1/min">
+  <div class="boxed" style="text-align:center;padding-top:200px">
+    <p>Prova encerrada. Aguarde as instruções do fiscal.</p>
+  </div>
+</section>
+
+<div id="hud" class="hidden"></div>
+
+<script>
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+    var hud = document.getElementById('hud');
+    var current = 0, showAnswer = false;
+
+    function fromHash() {
+      var n = parseInt(location.hash.slice(1), 10);
+      return n >= 1 && n <= slides.length ? n - 1 : 0;
+    }
+
+    function render() {
+      slides.forEach(function (s, i) { s.classList.toggle('on', i === current); });
+      var s = slides[current];
+      hud.innerHTML = 'Tela ' + (current + 1) + '/' + slides.length + ' · ' + s.dataset.label +
+        (showAnswer ? '<br><span class="key">Gabarito: ' + s.dataset.answer + '</span><br><span class="exp">Esperado: ' + s.dataset.expect + '</span>' : '') +
+        '<br>←/→ navegar · G gabarito · H mostrar/ocultar · F tela cheia';
+      if (location.hash !== '#' + (current + 1)) history.replaceState(null, '', '#' + (current + 1));
+    }
+
+    function go(i) {
+      current = Math.max(0, Math.min(slides.length - 1, i));
+      if (document.activeElement) document.activeElement.blur();
+      render();
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var k = e.key, t = e.target;
+      var typing = t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'radio'));
+      if (typing) {
+        if (k === 'Escape') { t.blur(); e.preventDefault(); }
+        if (k !== 'PageDown' && k !== 'PageUp') return;
+      }
+      if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') go(current + 1);
+      else if (k === 'ArrowLeft' || k === 'PageUp') go(current - 1);
+      else if (k === 'Home') go(0);
+      else if (k === 'End') go(slides.length - 1);
+      else if (k === 'g' || k === 'G') { showAnswer = !showAnswer; hud.classList.remove('hidden'); render(); }
+      else if (k === 'h' || k === 'H') hud.classList.toggle('hidden');
+      else if (k === 'f' || k === 'F') {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(function () {});
+      }
+      else return;
+      e.preventDefault();
+    }, true);
+
+    window.addEventListener('hashchange', function () { current = fromHash(); render(); });
+    current = fromHash();
+    render();
+  })();
+</script>
+</body>
+</html>

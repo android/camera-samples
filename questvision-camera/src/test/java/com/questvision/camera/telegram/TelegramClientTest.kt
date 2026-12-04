@@ -53,6 +53,26 @@ class TelegramClientTest {
     }
 
     @Test
+    fun sendPhoto_postsTheJpegAndCaption_asMultipart() =
+        runTest {
+            val transport = FakeTransport()
+            val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
+            val result = TelegramClient(transport).sendPhoto(TEST_TOKEN, 42L, jpeg, "Questão 3: cortada\nDica: role a página")
+
+            assertEquals(TelegramSendResult.Sent(77L), result)
+            assertEquals("https://api.telegram.org/bot${TEST_TOKEN.value}/sendPhoto", transport.urls.single())
+            val contentType = transport.headers.single().getValue("Content-Type")
+            assertTrue(contentType, contentType.startsWith("multipart/form-data; boundary="))
+            val boundary = contentType.substringAfter("boundary=")
+            val body = transport.bodies.single()
+            assertTrue(body.contains("name=\"chat_id\"\r\n\r\n42\r\n"))
+            assertTrue(body.contains("name=\"caption\"\r\n\r\nQuestão 3: cortada\nDica: role a página\r\n"))
+            assertTrue(body.contains("name=\"photo\"; filename=\"captura.jpg\"\r\nContent-Type: image/jpeg"))
+            assertTrue(body.endsWith("--$boundary--\r\n"))
+            assertFalse(body.contains(TEST_TOKEN.value))
+        }
+
+    @Test
     fun sendMessage_postsPlainTextToTheChat_overHttps() =
         runTest {
             val transport = FakeTransport()

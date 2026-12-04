@@ -15,7 +15,11 @@
  */
 package com.questvision.camera.telegram
 
+import com.questvision.camera.ai.AiAnswer
+import com.questvision.camera.ai.AnswerType
+import com.questvision.camera.ai.CaptureQuality
 import com.questvision.camera.ai.storedAiAnswer
+import com.questvision.camera.data.QuestionEntity
 import com.questvision.camera.data.QuestionRepository
 import com.questvision.camera.data.TelegramStatus
 import com.questvision.camera.settings.AiSettingsStore
@@ -91,6 +95,7 @@ class TelegramNotifier internal constructor(
     private val settings: AiSettingsStore,
     private val texts: TelegramTexts,
     private val scope: CoroutineScope,
+    private val photos: CapturePhotos = CapturePhotos.None,
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AnswerListener,
@@ -102,9 +107,15 @@ class TelegramNotifier internal constructor(
         api: TelegramApi,
         settings: AiSettingsStore,
         texts: TelegramTexts,
-    ) : this(questions, tokens, api, settings, texts, CoroutineScope(SupervisorJob() + Dispatchers.IO))
+        photos: CapturePhotos,
+    ) : this(questions, tokens, api, settings, texts, CoroutineScope(SupervisorJob() + Dispatchers.IO), photos)
 
     private val mutex = Mutex()
+
+    // When the last "no question" photo went, and the last photo of a bad capture (by question and
+    // verdict): the camera takes one every 10 s, the chat gets at most one per [PHOTO_REPEAT_MS].
+    private var noQuestionSentAt: Long? = null
+    private val badPhotoSentAt = HashMap<String, Long>()
 
     private val _lastDelivery = MutableStateFlow<TelegramDelivery?>(null)
     val lastDelivery: StateFlow<TelegramDelivery?> = _lastDelivery.asStateFlow()
@@ -115,14 +126,18 @@ class TelegramNotifier internal constructor(
         scope.launch { deliver(questionId) }
     }
 
-    /** Sends [questionId]'s answer once; returns how it ended, or null when nothing was sent. */
-    internal suspend fun deliver(questionId: String): TelegramStatus? = send(questionId) { questions.claimTelegram(it) }
+    /**
+     * Sends [questionId]'s answer once; returns how it ended, or null when nothing was sent (also when
+     * the session already delivered the same answer to the same question, see [repeatsDelivered]).
+     */
+    internal suspend fun deliver(questionId: String): TelegramStatus? = send(questionId, skipRepeat = true) { questions.claimTelegram(it) }
 
     /** The user asked to send again an answer that failed or got no reply (it may arrive twice). */
     override suspend fun resend(questionId: String): TelegramStatus? = send(questionId) { questions.reclaimTelegram(it) }
 
     private suspend fun send(
         questionId: String,
+        skipRepeat: Boolean = false,
         claim: suspend (String) -> Boolean,
     ): TelegramStatus? =
         mutex.withLock {
@@ -131,9 +146,33 @@ class TelegramNotifier internal constructor(
             if (!config.telegramEnabled || chatId == null) return null
             val question = questions.question(questionId) ?: return null
             val answer = storedAiAnswer(question.aiResponse) ?: return null
+            val kind = messageKind(answer)
+            val now = clock()
+            val photoKey = "${answer.statementKey.orEmpty()}|${answer.capture?.wire}"
+            if (skipRepeat) {
+                val repeated =
+                    when (kind) {
+                        MessageKind.ANSWER -> repeatsDelivered(question, answer)
+                        MessageKind.BAD_PHOTO -> badPhotoSentAt[photoKey]?.let { now - it in 0 until PHOTO_REPEAT_MS } == true
+                        MessageKind.NO_QUESTION -> noQuestionSentAt?.let { now - it in 0 until PHOTO_REPEAT_MS } == true
+                    }
+                if (repeated) return null
+            }
             if (!claim(questionId)) return null
-            val text = telegramText(answer, question.questionNumber, question.ocrText, texts)
-            val result = sendWithRetries(chatId, text)
+            val text =
+                if (kind == MessageKind.NO_QUESTION) {
+                    answer.captureTip?.let { texts.withTip(texts.noQuestion, it) } ?: texts.noQuestion
+                } else {
+                    telegramText(answer, question.questionNumber, question.ocrText, texts)
+                }
+            // What the camera saw goes along whenever the photo is the problem.
+            val photo = if (kind == MessageKind.ANSWER) null else photos.preview(questions.fileOf(question))
+            when (kind) {
+                MessageKind.ANSWER -> Unit
+                MessageKind.BAD_PHOTO -> badPhotoSentAt[photoKey] = now
+                MessageKind.NO_QUESTION -> noQuestionSentAt = now
+            }
+            val result = sendWithRetries(chatId, text, photo)
             val (status, error) =
                 when (result) {
                     null -> {
@@ -163,6 +202,25 @@ class TelegramNotifier internal constructor(
         }
 
     /**
+     * Whether this session already delivered [answer] to the same question: the same statement as the
+     * AI read it (its first words, not the number, which can repeat or be misread) and the same
+     * verdict. A different answer to it is news, so it still goes.
+     */
+    private suspend fun repeatsDelivered(
+        question: QuestionEntity,
+        answer: AiAnswer,
+    ): Boolean {
+        val session = question.sessionId ?: return false
+        val key = answer.statementKey ?: return false
+        return questions.questionsInSession(session).any { other ->
+            other.id != question.id &&
+                other.telegramStatus == TelegramStatus.SENT &&
+                storedAiAnswer(other.aiResponse)?.let { it.statementKey == key && it.type == answer.type && it.answer == answer.answer } ==
+                true
+        }
+    }
+
+    /**
      * A message that may not have arrived (connection, rate limit, server) is tried again after
      * [RETRY_DELAYS_MS]: a duplicate costs nothing, a lost answer does. A rejected one (token, chat)
      * isn't. Null when no token is stored.
@@ -170,12 +228,17 @@ class TelegramNotifier internal constructor(
     private suspend fun sendWithRetries(
         chatId: Long,
         text: String,
+        photo: ByteArray? = null,
     ): TelegramSendResult? {
-        var result = tokens.useToken { api.sendMessage(it, chatId, text) } ?: return null
+        suspend fun once() =
+            tokens.useToken { token ->
+                if (photo != null) api.sendPhoto(token, chatId, photo, text) else api.sendMessage(token, chatId, text)
+            }
+        var result = once() ?: return null
         for (wait in RETRY_DELAYS_MS) {
             if (result !is TelegramSendResult.Failed || result.error !in RETRYABLE) break
             pause(wait)
-            result = tokens.useToken { api.sendMessage(it, chatId, text) } ?: return null
+            result = once() ?: return null
         }
         return result
     }
@@ -186,6 +249,29 @@ class TelegramNotifier internal constructor(
     /** Finds the chat from the user's latest message to the bot; null when no token is stored. */
     suspend fun findChat(): TelegramChatResult? = tokens.useToken { api.latestPrivateChat(it) }
 }
+
+/** The same photo message (no question, or the same bad capture) at most this often. */
+internal const val PHOTO_REPEAT_MS = 60_000L
+
+/** What a stored answer becomes on Telegram. */
+internal enum class MessageKind {
+    /** The answer, as text. */
+    ANSWER,
+
+    /** The question is there but cut, blurred, covered or under glare (or unreadable): tip and photo. */
+    BAD_PHOTO,
+
+    /** No question in the photo: a notice and the photo, so the user sees what the camera sees. */
+    NO_QUESTION,
+}
+
+internal fun messageKind(answer: AiAnswer): MessageKind =
+    when {
+        answer.capture == CaptureQuality.NO_QUESTION -> MessageKind.NO_QUESTION
+        answer.capture != null && answer.capture != CaptureQuality.OK -> MessageKind.BAD_PHOTO
+        answer.type == AnswerType.CANNOT_DETERMINE -> MessageKind.BAD_PHOTO
+        else -> MessageKind.ANSWER
+    }
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -207,6 +293,9 @@ internal abstract class TelegramModule {
 
     @Binds
     abstract fun bindResend(notifier: TelegramNotifier): TelegramResend
+
+    @Binds
+    abstract fun bindCapturePhotos(photos: JpegCapturePhotos): CapturePhotos
 
     companion object {
         @Provides

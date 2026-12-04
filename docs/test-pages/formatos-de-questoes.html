@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formatos de questões — teste do QuestVision</title>
+<style>
+  /* ---------- Motor de slides (não afeta o visual das questões) ---------- */
+  html, body { margin: 0; height: 100%; background: #fff; }
+  .slide { display: none; position: fixed; inset: 0; overflow: auto; box-sizing: border-box; }
+  .slide.on { display: block; }
+  #hud {
+    position: fixed; right: 10px; bottom: 8px; z-index: 99;
+    font: 11px/1.4 ui-monospace, monospace; color: #555; background: rgba(255,255,255,.85);
+    border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px; max-width: 46vw; text-align: right;
+  }
+  #hud.dark { color: #bbb; background: rgba(0,0,0,.6); border-color: #444; }
+  #hud .key { color: #c00; font-weight: bold; }
+  #hud.hidden { display: none; }
+
+  /* ---------- "Sem CSS": tudo volta ao estilo padrão do navegador ---------- */
+  .raw { background: #fff; color: #000; padding: 8px; }
+  .raw * { all: revert; }
+  .raw ol[type="A"] { list-style-type: upper-alpha; }
+
+  /* ---------- Base comum aos slides "com CSS" ---------- */
+  .site { font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; color: #222; font-size: 20px; line-height: 1.5; }
+  .site h2 { font-size: 24px; margin: 0 0 12px; }
+  .flush { margin: 0; padding: 8px; }
+  .flush p { margin: 0 0 14px; }
+  .centered { text-align: center; }
+  .boxed { max-width: 900px; margin: 0 auto; padding: 40px 32px; }
+
+  /* 1 */ #s1 .alts { text-align: center; margin-top: 28px; }
+  #s1 .alts div { margin: 10px 0; }
+  /* 2 */ #s2 .stem { text-align: center; padding: 32px 0 24px; }
+  #s2 .alts div { margin: 8px 0; }
+  /* 3 */ #s3 .alts div { margin: 6px 0; }
+  /* 4 */ #s4 { text-align: center; padding-top: 60px; }
+  #s4 .alts div { margin: 10px 0; }
+
+  /* 7 cards com letra em círculo */
+  #s7 { background: #f3f5f9; }
+  #s7 .card { background: #fff; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.08); padding: 28px 32px; }
+  #s7 .tag { display: inline-block; background: #1e5eff; color: #fff; font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 99px; margin-bottom: 12px; }
+  #s7 .opt { display: flex; align-items: center; gap: 16px; border: 1px solid #d8dde6; border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  #s7 .let { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid #1e5eff; color: #1e5eff; font-weight: 700; display: grid; place-items: center; }
+
+  /* 8 cards sem letras */
+  #s8 { background: #fafafa; }
+  #s8 .opt { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px 20px; margin: 12px 0; }
+
+  /* 9 / 10 radio */
+  #s9 label, #s10 label { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
+  #s9 input, #s10 input { width: 20px; height: 20px; margin: 0; }
+
+  /* 12 hífen */ #s12 .alts div { margin: 8px 0 8px 24px; }
+  /* 13 numeradas */ #s13 .alts div { margin: 8px 0; }
+
+  /* 14 Certo/Errado */
+  #s14 .item { border-left: 4px solid #444; padding: 8px 16px; background: #f6f6f6; margin: 16px 0 24px; }
+  #s14 .ce { display: flex; gap: 40px; }
+
+  /* 17 duas colunas */
+  #s17 .cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 48px; padding: 40px; }
+  #s17 .text { background: #fffbe6; border: 1px solid #eadf9a; padding: 18px 22px; font-style: italic; }
+  #s17 .alts div { padding: 10px 14px; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 10px; }
+
+  /* 18 linha horizontal */
+  #s18 .row { display: flex; gap: 20px; justify-content: center; margin-top: 30px; }
+  #s18 .row div { border: 1px solid #bbb; border-radius: 8px; padding: 12px 24px; }
+
+  /* 19 grade */
+  #s19 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 20px; }
+  #s19 .grid div { border: 1px solid #ccc; border-radius: 8px; padding: 14px 18px; }
+
+  /* 20 itens I, II, III + comando centralizado */
+  #s20 .items p { margin: 6px 0 6px 28px; }
+  #s20 .cmd { text-align: center; font-weight: 600; margin: 22px 0 12px; }
+  #s20 .alts div { margin: 6px 0; }
+
+  /* 21 site de prova com painéis laterais */
+  #s21 { font-family: Arial, sans-serif; font-size: 18px; color: #222; background: #eef1f5; }
+  #s21 header { background: #0b3a6e; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; font-size: 15px; }
+  #s21 .wrap { display: grid; grid-template-columns: 210px 1fr 220px; gap: 16px; padding: 16px; }
+  #s21 nav, #s21 aside, #s21 main { background: #fff; border-radius: 6px; padding: 14px; }
+  #s21 nav .nums { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; font-size: 13px; }
+  #s21 nav .nums span { border: 1px solid #ccc; text-align: center; padding: 4px 0; border-radius: 4px; }
+  #s21 nav .nums .done { background: #2e7d32; color: #fff; border-color: #2e7d32; }
+  #s21 nav .nums .cur { background: #0b3a6e; color: #fff; border-color: #0b3a6e; }
+  #s21 aside { font-size: 15px; }
+  #s21 aside .timer { font-size: 28px; font-weight: 700; color: #c62828; margin: 6px 0 14px; }
+  #s21 main h2 { font-size: 20px; border-bottom: 2px solid #0b3a6e; padding-bottom: 6px; }
+  #s21 main label { display: flex; gap: 10px; padding: 9px 4px; border-bottom: 1px solid #eee; }
+  #s21 .btns { display: flex; justify-content: space-between; margin-top: 16px; }
+  #s21 .btns span { background: #0b3a6e; color: #fff; padding: 8px 18px; border-radius: 4px; font-size: 15px; }
+
+  /* 22 tema escuro */
+  #s22 { background: #121418; color: #e6e6e6; }
+  #s22 .opt { border: 1px solid #333; background: #1c1f25; border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+  #s22 .let { color: #8ab4ff; font-weight: 700; margin-right: 10px; }
+
+  /* 23 fonte pequena e densa */
+  #s23 { font-size: 12px; line-height: 1.3; }
+  #s23 .boxed { max-width: 1100px; padding: 14px 20px; }
+  #s23 p { margin: 0 0 6px; text-align: justify; }
+  #s23 .alts div { margin: 2px 0; }
+
+  /* 24 fonte grande */
+  #s24 { font-size: 46px; line-height: 1.25; }
+  #s24 h2 { font-size: 52px; }
+  #s24 .alts div { margin: 4px 0; }
+
+  /* 25 / 26 figura e tabela */
+  #s25 svg { display: block; margin: 10px 0 18px; max-width: 100%; }
+  #s26 table { border-collapse: collapse; margin: 10px 0 20px; }
+  #s26 th, #s26 td { border: 1px solid #999; padding: 6px 18px; text-align: center; }
+  #s26 th { background: #e8e8e8; }
+  #s25 .alts div, #s26 .alts div, #s27 .alts div { margin: 6px 0; }
+
+  /* 27 fórmulas */
+  #s27 .eq { font-family: "Cambria Math", "Times New Roman", serif; font-size: 30px; text-align: center; margin: 16px 0 22px; }
+
+  /* 28 alternativa já marcada */
+  #s28 .opt { display: flex; gap: 14px; align-items: center; border: 1px solid #ccc; border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+  #s28 .opt.sel { background: #dbe8ff; border: 2px solid #1e5eff; }
+  #s28 .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #777; flex: none; }
+  #s28 .sel .dot { border-color: #1e5eff; background: radial-gradient(#1e5eff 45%, #fff 50%); }
+
+  /* 29 sem título */ #s29 .alts div { margin: 8px 0; }
+
+  /* 30 prova impressa */
+  #s30 { font-family: "Times New Roman", Times, serif; font-size: 22px; color: #000; }
+  #s30 h2 { font-family: inherit; text-transform: uppercase; letter-spacing: 1px; font-size: 22px; }
+  #s30 p { text-align: justify; text-indent: 2em; }
+
+  /* 31 baixo contraste */
+  #s31 { color: #b5b5b5; }
+  #s31 .alts div { margin: 8px 0; }
+
+  /* 32 colchetes */ #s32 .alts div { margin: 8px 0; font-family: ui-monospace, monospace; }
+
+  /* 33 letra acima do texto */
+  #s33 .opt { margin: 12px 0; }
+  #s33 .opt b { display: block; font-size: 22px; color: #1e5eff; }
+
+  /* 34 alternativas longas */
+  #s34 .alts div { margin: 12px 0; padding-left: 2.2em; text-indent: -2.2em; }
+
+  /* 35 coluna estreita */
+  #s35 .narrow { max-width: 380px; margin: 120px auto; font-size: 17px; }
+  #s35 .alts div { margin: 4px 0; }
+
+  /* 36 bolinha desenhada */ #s36 .alts div { margin: 8px 0; }
+
+  /* 37 duas questões */
+  #s37 .q { border-bottom: 2px dashed #bbb; padding-bottom: 18px; margin-bottom: 18px; }
+  #s37 .alts div { margin: 4px 0; }
+
+  /* 38 letras cortadas na borda esquerda */
+  #s38 { overflow: hidden; }
+  #s38 .shift { padding: 30px 24px; }
+  #s38 .alts { margin-left: calc(-24px - 0.6em); }
+  #s38 .alts div { margin: 8px 0; }
+
+  /* ---------- Respostas digitadas ---------- */
+  .field { font: inherit; border: 1px solid #999; border-radius: 6px; padding: 8px 12px; box-sizing: border-box; }
+  .field:focus { outline: 2px solid #1e5eff; border-color: #1e5eff; }
+  #s39 .field { width: 420px; margin-top: 8px; }
+  #s40 .num { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  #s40 .field { width: 140px; text-align: right; }
+  #s41 .field { width: 100%; height: 190px; resize: none; margin-top: 8px; }
+  #s42 .blank { border: 0; border-bottom: 2px solid #333; border-radius: 0; width: 170px; padding: 2px 6px; text-align: center; }
+  #s42 p { line-height: 2.4; }
+  #s44 .field { width: 420px; margin-top: 8px; background: #fffbe6; }
+  #s44 .saved { color: #2e7d32; font-size: 15px; margin-top: 6px; }
+  #s45 { font-family: "Times New Roman", Times, serif; font-size: 22px; color: #000; }
+  #s45 .lines div { border-bottom: 1px dotted #000; height: 42px; }
+  #s46 { font-family: Arial, sans-serif; font-size: 18px; color: #222; background: #eef1f5; }
+  #s46 .panel { max-width: 860px; margin: 40px auto; background: #fff; border-radius: 6px; padding: 24px 28px; }
+  #s46 h2 { font-size: 20px; border-bottom: 2px solid #0b3a6e; padding-bottom: 6px; }
+  #s46 .field { width: 100%; height: 120px; resize: none; }
+  #s46 .bar { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 14px; color: #666; }
+  #s46 .bar span.btn { background: #0b3a6e; color: #fff; padding: 8px 18px; border-radius: 4px; font-size: 15px; }
+
+  /* ---------- Sem título "Questão N" ---------- */
+  .nt .alts div { margin: 8px 0; }
+  .nt .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px 18px; margin: 10px 0; background: #fff; }
+  #s47 { text-align: center; padding-top: 70px; }
+  #s48 { background: #f3f5f9; }
+  #s49 label { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
+  #s49 input { width: 20px; height: 20px; margin: 0; }
+  #s51 .item { border-left: 4px solid #444; padding: 8px 16px; background: #f6f6f6; margin: 16px 0 24px; }
+  #s51 .ce { display: flex; gap: 40px; }
+  #s52 .cmd { text-align: center; font-weight: 600; margin: 20px 0 10px; }
+  #s53 table { border-collapse: collapse; margin: 10px 0 20px; }
+  #s53 th, #s53 td { border: 1px solid #999; padding: 6px 18px; text-align: center; }
+  #s53 th { background: #e8e8e8; }
+  #s54 { background: #121418; color: #e6e6e6; }
+  #s54 .card { background: #1c1f25; border-color: #333; }
+  #s55 { font-family: Arial, sans-serif; font-size: 18px; color: #222; background: #eef1f5; }
+  #s55 header { background: #0b3a6e; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; font-size: 15px; }
+  #s55 .wrap { display: grid; grid-template-columns: 1fr 220px; gap: 16px; padding: 16px; }
+  #s55 main, #s55 aside { background: #fff; border-radius: 6px; padding: 18px; }
+  #s55 main label { display: flex; gap: 10px; padding: 9px 4px; border-bottom: 1px solid #eee; }
+  #s55 .timer { font-size: 28px; font-weight: 700; color: #c62828; margin: 6px 0 14px; }
+  #s55 .progress { font-size: 14px; color: #666; margin-bottom: 10px; }
+  #s56 .field { width: 100%; height: 170px; resize: none; margin-top: 8px; }
+  #s57 .field { width: 380px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide site" id="s1" data-label="Enunciado sem margem · alternativas centralizadas" data-answer="B">
+  <div class="flush">
+    <h2>Questão 1</h2>
+    <p>Um produto custava R$ 80,00 e teve um aumento de 15%. Qual é o novo preço desse produto?</p>
+  </div>
+  <div class="alts">
+    <div>A) R$ 88,00</div>
+    <div>B) R$ 92,00</div>
+    <div>C) R$ 95,00</div>
+    <div>D) R$ 96,00</div>
+    <div>E) R$ 100,00</div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide site" id="s2" data-label="Enunciado centralizado · alternativas sem margem" data-answer="C">
+  <div class="stem">
+    <h2>Questão 2</h2>
+    <p>Em que ano foi proclamada a Independência do Brasil?</p>
+  </div>
+  <div class="alts flush">
+    <div>A) 1500</div>
+    <div>B) 1808</div>
+    <div>C) 1822</div>
+    <div>D) 1889</div>
+    <div>E) 1922</div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide site" id="s3" data-label="Enunciado sem margem · alternativas sem margem" data-answer="D">
+  <div class="flush">
+    <h2>Questão 3</h2>
+    <p>Qual organela celular é a principal responsável pela respiração celular e pela produção de energia (ATP)?</p>
+    <div class="alts">
+      <div>A) Ribossomo</div>
+      <div>B) Lisossomo</div>
+      <div>C) Complexo de Golgi</div>
+      <div>D) Mitocôndria</div>
+      <div>E) Vacúolo</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide site" id="s4" data-label="Enunciado centralizado · alternativas centralizadas" data-answer="E">
+  <h2>Questão 4</h2>
+  <p>Qual é a capital da Austrália?</p>
+  <div class="alts">
+    <div>A) Sydney</div>
+    <div>B) Melbourne</div>
+    <div>C) Perth</div>
+    <div>D) Brisbane</div>
+    <div>E) Canberra</div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide raw" id="s5" data-label="Sem CSS · letras A) escritas no texto" data-answer="A">
+  <h3>Questão 5</h3>
+  <p>Assinale a alternativa em que todas as palavras estão grafadas corretamente.</p>
+  <p>A) exceção, ascensão, privilégio<br>
+  B) excessão, ascenção, previlégio<br>
+  C) exceção, acensão, privilégio<br>
+  D) excessão, ascensão, privilégio<br>
+  E) exceção, ascenção, previlégio</p>
+</section>
+
+<!-- 6 -->
+<section class="slide raw" id="s6" data-label="Sem CSS · lista ordenada (letras geradas pelo navegador)" data-answer="C">
+  <h3>Questão 6</h3>
+  <p>Durante a fotossíntese, qual gás as plantas absorvem da atmosfera?</p>
+  <ol type="A">
+    <li>Oxigênio</li>
+    <li>Nitrogênio</li>
+    <li>Gás carbônico</li>
+    <li>Hidrogênio</li>
+    <li>Hélio</li>
+  </ol>
+</section>
+
+<!-- 7 -->
+<section class="slide site" id="s7" data-label="Com CSS · cards com letra em círculo" data-answer="B">
+  <div class="boxed"><div class="card">
+    <span class="tag">Questão 7</span>
+    <p>Qual é o valor de <i>x</i> na equação 2<i>x</i> + 6 = 20?</p>
+    <div class="opt"><span class="let">A</span><span>4</span></div>
+    <div class="opt"><span class="let">B</span><span>7</span></div>
+    <div class="opt"><span class="let">C</span><span>10</span></div>
+    <div class="opt"><span class="let">D</span><span>13</span></div>
+    <div class="opt"><span class="let">E</span><span>14</span></div>
+  </div></div>
+</section>
+
+<!-- 8 -->
+<section class="slide site" id="s8" data-label="Com CSS · cards SEM letras" data-answer="C (3º card: Júpiter)">
+  <div class="boxed">
+    <h2>Questão 8</h2>
+    <p>Qual é o maior planeta do Sistema Solar?</p>
+    <div class="opt">Terra</div>
+    <div class="opt">Saturno</div>
+    <div class="opt">Júpiter</div>
+    <div class="opt">Netuno</div>
+    <div class="opt">Marte</div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide site" id="s9" data-label="Botões de rádio SEM letras (4 opções)" data-answer="B (2ª opção: Machado de Assis)">
+  <div class="boxed">
+    <h2>Questão 9</h2>
+    <p>Quem escreveu o romance <i>Dom Casmurro</i>?</p>
+    <label><input type="radio" name="q9"> José de Alencar</label>
+    <label><input type="radio" name="q9"> Machado de Assis</label>
+    <label><input type="radio" name="q9"> Graciliano Ramos</label>
+    <label><input type="radio" name="q9"> Jorge Amado</label>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide site" id="s10" data-label="Botões de rádio com letras (A)" data-answer="E">
+  <div class="boxed">
+    <h2>Questão 10</h2>
+    <p>Qual é a fórmula química da água?</p>
+    <label><input type="radio" name="q10"> (A) CO₂</label>
+    <label><input type="radio" name="q10"> (B) H₂O₂</label>
+    <label><input type="radio" name="q10"> (C) NaCl</label>
+    <label><input type="radio" name="q10"> (D) O₂</label>
+    <label><input type="radio" name="q10"> (E) H₂O</label>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide raw" id="s11" data-label="Sem CSS · letras minúsculas a)" data-answer="A">
+  <p><b>Questão 11.</b> Qual é a raiz quadrada de 144?</p>
+  <p>a) 12</p>
+  <p>b) 13</p>
+  <p>c) 14</p>
+  <p>d) 16</p>
+  <p>e) 22</p>
+</section>
+
+<!-- 12 -->
+<section class="slide site" id="s12" data-label="Letras com travessão (A –) e recuo" data-answer="D">
+  <div class="boxed">
+    <h2>Questão 12</h2>
+    <p>Qual bioma brasileiro predomina no semiárido nordestino?</p>
+    <div class="alts">
+      <div>A – Pampa</div>
+      <div>B – Pantanal</div>
+      <div>C – Mata Atlântica</div>
+      <div>D – Caatinga</div>
+      <div>E – Cerrado</div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide site" id="s13" data-label="Alternativas numeradas 1) a 5)" data-answer="2">
+  <div class="boxed">
+    <h2>Questão 13</h2>
+    <p>Quantos lados tem um hexágono?</p>
+    <div class="alts">
+      <div>1) 5</div>
+      <div>2) 6</div>
+      <div>3) 7</div>
+      <div>4) 8</div>
+      <div>5) 10</div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="slide site" id="s14" data-label="Certo / Errado (estilo Cebraspe)" data-answer="Certo">
+  <div class="boxed">
+    <h2>Questão 14</h2>
+    <p>Julgue o item a seguir.</p>
+    <div class="item">A Lei Áurea, assinada em 1888, aboliu oficialmente a escravidão no Brasil.</div>
+    <div class="ce"><span>( ) Certo</span><span>( ) Errado</span></div>
+  </div>
+</section>
+
+<!-- 15 -->
+<section class="slide site" id="s15" data-label="Verdadeiro ou Falso com sequência nas alternativas" data-answer="B">
+  <div class="boxed">
+    <h2>Questão 15</h2>
+    <p>Classifique as afirmativas em V (verdadeira) ou F (falsa) e assinale a sequência correta.</p>
+    <p>( ) O Sol é uma estrela.<br>( ) A Lua tem luz própria.<br>( ) A Terra gira em torno do Sol.</p>
+    <div>A) V, V, F</div>
+    <div>B) V, F, V</div>
+    <div>C) F, F, V</div>
+    <div>D) V, F, F</div>
+    <div>E) F, V, V</div>
+  </div>
+</section>
+
+<!-- 16 -->
+<section class="slide raw" id="s16" data-label="Sem CSS · apenas 4 alternativas (A–D)" data-answer="D">
+  <h2>Questão 16</h2>
+  <p>A fração 3/4 corresponde a qual porcentagem?</p>
+  <p>(A) 34%<br>(B) 43%<br>(C) 70%<br>(D) 75%</p>
+</section>
+
+<!-- 17 -->
+<section class="slide site" id="s17" data-label="Duas colunas: texto-base à esquerda, alternativas à direita" data-answer="B">
+  <div class="cols">
+    <div>
+      <h2>Questão 17</h2>
+      <div class="text">Ao receber calor do Sol, a água de rios, lagos e oceanos passa do estado líquido para o gasoso e sobe para a atmosfera.</div>
+      <p>O processo descrito no texto é chamado de:</p>
+    </div>
+    <div class="alts">
+      <div>A) Condensação</div>
+      <div>B) Evaporação</div>
+      <div>C) Precipitação</div>
+      <div>D) Infiltração</div>
+      <div>E) Solidificação</div>
+    </div>
+  </div>
+</section>
+
+<!-- 18 -->
+<section class="slide site" id="s18" data-label="Alternativas lado a lado (uma linha só)" data-answer="D">
+  <div class="boxed">
+    <h2>Questão 18</h2>
+    <p>Quanto é 15 × 4?</p>
+    <div class="row">
+      <div>A) 45</div><div>B) 50</div><div>C) 55</div><div>D) 60</div><div>E) 65</div>
+    </div>
+  </div>
+</section>
+
+<!-- 19 -->
+<section class="slide site" id="s19" data-label="Alternativas em grade de 2 colunas" data-answer="B">
+  <div class="boxed">
+    <h2>Questão 19</h2>
+    <p>Qual das opções abaixo é uma fonte de energia renovável?</p>
+    <div class="grid">
+      <div>A) Petróleo</div><div>B) Energia eólica</div>
+      <div>C) Carvão mineral</div><div>D) Gás natural</div>
+      <div>E) Urânio</div>
+    </div>
+  </div>
+</section>
+
+<!-- 20 -->
+<section class="slide site" id="s20" data-label="Itens I, II, III + comando centralizado" data-answer="C">
+  <div class="boxed">
+    <h2>Questão 20</h2>
+    <p>Considere as afirmativas a seguir.</p>
+    <div class="items">
+      <p>I. O Brasil é o maior país da América do Sul em área.</p>
+      <p>II. Brasília é a capital do Brasil desde 1960.</p>
+      <p>III. O Brasil faz fronteira com o Chile.</p>
+    </div>
+    <div class="cmd">É correto o que se afirma em:</div>
+    <div class="alts">
+      <div>A) I, apenas.</div>
+      <div>B) II, apenas.</div>
+      <div>C) I e II, apenas.</div>
+      <div>D) II e III, apenas.</div>
+      <div>E) I, II e III.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 21 -->
+<section class="slide" id="s21" data-label="Site de prova: barra superior + painéis laterais + cronômetro" data-answer="D">
+  <header><span>Simulado Geral 2026 · Prova Objetiva</span><span>Candidato: Maria Exemplo · Inscrição 000123</span></header>
+  <div class="wrap">
+    <nav>
+      <div style="font-size:14px;margin-bottom:8px">Navegação</div>
+      <div class="nums">
+        <span class="done">1</span><span class="done">2</span><span class="done">3</span><span class="done">4</span><span class="done">5</span>
+        <span class="done">6</span><span class="done">7</span><span class="done">8</span><span class="done">9</span><span class="done">10</span>
+        <span class="done">11</span><span class="done">12</span><span class="done">13</span><span class="done">14</span><span class="done">15</span>
+        <span class="done">16</span><span class="done">17</span><span class="done">18</span><span class="done">19</span><span class="done">20</span>
+        <span class="cur">21</span><span>22</span><span>23</span><span>24</span><span>25</span>
+        <span>26</span><span>27</span><span>28</span><span>29</span><span>30</span>
+        <span>31</span><span>32</span><span>33</span><span>34</span><span>35</span>
+        <span>36</span><span>37</span><span>38</span><span>39</span><span>40</span>
+      </div>
+    </nav>
+    <main>
+      <h2>Questão 21 de 40</h2>
+      <p>Na oração “Choveu muito ontem.”, o sujeito é classificado como:</p>
+      <label><input type="radio" name="q21"> A) simples</label>
+      <label><input type="radio" name="q21"> B) composto</label>
+      <label><input type="radio" name="q21"> C) oculto</label>
+      <label><input type="radio" name="q21"> D) inexistente</label>
+      <label><input type="radio" name="q21"> E) indeterminado</label>
+      <div class="btns"><span>‹ Anterior</span><span>Próxima ›</span></div>
+    </main>
+    <aside>
+      <div>Tempo restante</div>
+      <div class="timer">01:23:45</div>
+      <div>Respondidas: 20 de 40</div>
+      <p>Atenção: as respostas são salvas automaticamente. Revise antes de finalizar a prova.</p>
+      <div class="btns"><span>Finalizar prova</span></div>
+    </aside>
+  </div>
+</section>
+
+<!-- 22 -->
+<section class="slide site" id="s22" data-label="Tema escuro" data-answer="A" data-dark="1">
+  <div class="boxed">
+    <h2>Questão 22</h2>
+    <p>Um carro percorre 120 km em 2 horas. Qual foi sua velocidade média?</p>
+    <div class="opt"><span class="let">A</span>60 km/h</div>
+    <div class="opt"><span class="let">B</span>40 km/h</div>
+    <div class="opt"><span class="let">C</span>50 km/h</div>
+    <div class="opt"><span class="let">D</span>80 km/h</div>
+    <div class="opt"><span class="let">E</span>240 km/h</div>
+  </div>
+</section>
+
+<!-- 23 -->
+<section class="slide site" id="s23" data-label="Fonte pequena · texto longo e denso" data-answer="A">
+  <div class="boxed">
+    <h2 style="font-size:15px;margin-bottom:6px">Questão 23</h2>
+    <p>Pesquisas indicam que adolescentes precisam, em média, de oito a dez horas de sono por noite para manter a atenção, a memória e o humor em bom estado. No entanto, boa parte dos jovens dorme menos do que isso, sobretudo em dias de aula. Entre os fatores apontados pelos especialistas está o uso de celulares e computadores antes de dormir: a luz emitida pelas telas atrasa a liberação de melatonina, hormônio que sinaliza ao corpo que é hora de descansar. Como consequência, o sono chega mais tarde, mas o horário de acordar continua o mesmo, o que reduz o tempo total de descanso. Os pesquisadores recomendam desligar os aparelhos pelo menos uma hora antes de deitar e manter horários regulares, inclusive nos fins de semana.</p>
+    <p>De acordo com o texto, o uso de telas antes de dormir:</p>
+    <div class="alts">
+      <div>A) atrasa a liberação da melatonina, hormônio ligado ao sono.</div>
+      <div>B) aumenta a necessidade de sono dos adolescentes para doze horas.</div>
+      <div>C) não interfere no sono dos adolescentes, apenas no humor.</div>
+      <div>D) melhora a memória e o desempenho escolar.</div>
+      <div>E) antecipa o horário em que o adolescente sente sono.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 24 -->
+<section class="slide site" id="s24" data-label="Fonte muito grande" data-answer="E">
+  <div class="flush">
+    <h2>Questão 24</h2>
+    <p>Quanto é 9²?</p>
+    <div class="alts">
+      <div>A) 18</div><div>B) 27</div><div>C) 72</div><div>D) 99</div><div>E) 81</div>
+    </div>
+  </div>
+</section>
+
+<!-- 25 -->
+<section class="slide site" id="s25" data-label="Com figura (gráfico de barras)" data-answer="D">
+  <div class="boxed">
+    <h2>Questão 25</h2>
+    <p>O gráfico mostra as vendas de uma loja (em unidades) de janeiro a maio. Em qual mês houve mais vendas?</p>
+    <svg width="520" height="230" viewBox="0 0 520 230" role="img" aria-label="Gráfico de vendas">
+      <line x1="40" y1="190" x2="510" y2="190" stroke="#333"/>
+      <line x1="40" y1="10" x2="40" y2="190" stroke="#333"/>
+      <g fill="#4a78c2">
+        <rect x="65" y="100" width="60" height="90"/>
+        <rect x="155" y="55" width="60" height="135"/>
+        <rect x="245" y="115" width="60" height="75"/>
+        <rect x="335" y="10" width="60" height="180"/>
+        <rect x="425" y="70" width="60" height="120"/>
+      </g>
+      <g font-family="Arial" font-size="14" text-anchor="middle" fill="#222">
+        <text x="95" y="210">Jan</text><text x="185" y="210">Fev</text><text x="275" y="210">Mar</text><text x="365" y="210">Abr</text><text x="455" y="210">Mai</text>
+        <text x="95" y="94">30</text><text x="185" y="49">45</text><text x="275" y="109">25</text><text x="365" y="26" fill="#fff">60</text><text x="455" y="64">40</text>
+      </g>
+    </svg>
+    <div class="alts">
+      <div>A) Janeiro</div><div>B) Fevereiro</div><div>C) Março</div><div>D) Abril</div><div>E) Maio</div>
+    </div>
+  </div>
+</section>
+
+<!-- 26 -->
+<section class="slide site" id="s26" data-label="Com tabela" data-answer="C">
+  <div class="boxed">
+    <h2>Questão 26</h2>
+    <p>A tabela mostra as notas de três alunos. Qual deles teve a maior média?</p>
+    <table>
+      <tr><th>Aluno</th><th>Nota 1</th><th>Nota 2</th><th>Nota 3</th></tr>
+      <tr><td>Ana</td><td>6</td><td>8</td><td>7</td></tr>
+      <tr><td>Bruno</td><td>5</td><td>9</td><td>7</td></tr>
+      <tr><td>Carla</td><td>10</td><td>8</td><td>9</td></tr>
+    </table>
+    <div class="alts">
+      <div>A) Ana</div>
+      <div>B) Bruno</div>
+      <div>C) Carla</div>
+      <div>D) Ana e Bruno empataram</div>
+      <div>E) Os três tiveram a mesma média</div>
+    </div>
+  </div>
+</section>
+
+<!-- 27 -->
+<section class="slide site" id="s27" data-label="Fórmula matemática (expoente e sinais)" data-answer="B">
+  <div class="boxed">
+    <h2>Questão 27</h2>
+    <p>Qual é o conjunto solução da equação abaixo?</p>
+    <div class="eq"><i>x</i>² − 5<i>x</i> + 6 = 0</div>
+    <div class="alts">
+      <div>A) {1, 6}</div>
+      <div>B) {2, 3}</div>
+      <div>C) {−2, −3}</div>
+      <div>D) {−1, 6}</div>
+      <div>E) {0, 5}</div>
+    </div>
+  </div>
+</section>
+
+<!-- 28 -->
+<section class="slide site" id="s28" data-label="Alternativa ERRADA já marcada pelo candidato" data-answer="C (A está marcada, mas é errada)">
+  <div class="boxed">
+    <h2>Questão 28</h2>
+    <p>Em qual continente fica o Egito?</p>
+    <div class="opt sel"><span class="dot"></span>A) Ásia</div>
+    <div class="opt"><span class="dot"></span>B) Europa</div>
+    <div class="opt"><span class="dot"></span>C) África</div>
+    <div class="opt"><span class="dot"></span>D) Oceania</div>
+    <div class="opt"><span class="dot"></span>E) América</div>
+  </div>
+</section>
+
+<!-- 29 -->
+<section class="slide site" id="s29" data-label="SEM o título &quot;Questão N&quot;" data-answer="C">
+  <div class="boxed">
+    <p>Qual é o plural de “cidadão”?</p>
+    <div class="alts">
+      <div>A) cidadões</div>
+      <div>B) cidadães</div>
+      <div>C) cidadãos</div>
+      <div>D) cidadãoes</div>
+      <div>E) cidadans</div>
+    </div>
+  </div>
+</section>
+
+<!-- 30 -->
+<section class="slide" id="s30" data-label="Prova impressa: QUESTÃO Nº, fonte serifada, texto justificado" data-answer="A">
+  <div class="boxed">
+    <h2>Questão nº 30</h2>
+    <p>Na frase “Aquela mulher é uma flor”, o autor compara a mulher a uma flor sem utilizar conectivo comparativo, atribuindo a ela qualidades como delicadeza e beleza. A figura de linguagem presente na frase é a:</p>
+    <div>a. Metáfora</div>
+    <div>b. Hipérbole</div>
+    <div>c. Ironia</div>
+    <div>d. Metonímia</div>
+    <div>e. Eufemismo</div>
+  </div>
+</section>
+
+<!-- 31 -->
+<section class="slide site" id="s31" data-label="Baixo contraste (texto cinza-claro)" data-answer="C">
+  <div class="boxed">
+    <h2>Questão 31</h2>
+    <p>Quantos minutos há em 3 horas?</p>
+    <div class="alts">
+      <div>A) 120</div><div>B) 150</div><div>C) 180</div><div>D) 200</div><div>E) 300</div>
+    </div>
+  </div>
+</section>
+
+<!-- 32 -->
+<section class="slide site" id="s32" data-label="Letras entre colchetes [A]" data-answer="B">
+  <div class="boxed">
+    <h2>Questão 32</h2>
+    <p>Qual destes animais é um mamífero?</p>
+    <div class="alts">
+      <div>[A] Tubarão</div>
+      <div>[B] Golfinho</div>
+      <div>[C] Pinguim</div>
+      <div>[D] Jacaré</div>
+      <div>[E] Sapo</div>
+    </div>
+  </div>
+</section>
+
+<!-- 33 -->
+<section class="slide site" id="s33" data-label="Letra sozinha numa linha, texto na linha de baixo" data-answer="D">
+  <div class="boxed">
+    <h2>Questão 33</h2>
+    <p>Quem pintou o quadro <i>Abaporu</i> (1928)?</p>
+    <div class="opt"><b>A</b>Anita Malfatti</div>
+    <div class="opt"><b>B</b>Candido Portinari</div>
+    <div class="opt"><b>C</b>Di Cavalcanti</div>
+    <div class="opt"><b>D</b>Tarsila do Amaral</div>
+    <div class="opt"><b>E</b>Romero Britto</div>
+  </div>
+</section>
+
+<!-- 34 -->
+<section class="slide site" id="s34" data-label="Alternativas longas (várias linhas cada)" data-answer="E">
+  <div class="boxed">
+    <h2>Questão 34</h2>
+    <p>Qual é a principal causa das estações do ano na Terra?</p>
+    <div class="alts">
+      <div>A) A variação da distância entre a Terra e o Sol ao longo do ano, que deixa o planeta muito mais próximo do Sol durante o verão de ambos os hemisférios.</div>
+      <div>B) A mudança na quantidade de energia emitida pelo Sol, que é maior em alguns meses do ano e menor em outros, conforme o ciclo solar anual.</div>
+      <div>C) A rotação da Terra em torno do próprio eixo, que dura aproximadamente 24 horas e determina a alternância entre o dia e a noite.</div>
+      <div>D) A posição da Lua em relação à Terra, que bloqueia parte da luz solar durante os meses de inverno em cada hemisfério.</div>
+      <div>E) A inclinação do eixo de rotação da Terra em relação ao plano de sua órbita, que altera a incidência dos raios solares em cada hemisfério ao longo do ano.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 35 -->
+<section class="slide site" id="s35" data-label="Coluna estreita no centro, muito espaço vazio" data-answer="A">
+  <div class="narrow">
+    <h2>Questão 35</h2>
+    <p>Quantos dias tem um ano bissexto?</p>
+    <div class="alts">
+      <div>A) 366</div><div>B) 365</div><div>C) 364</div><div>D) 367</div><div>E) 360</div>
+    </div>
+  </div>
+</section>
+
+<!-- 36 -->
+<section class="slide raw" id="s36" data-label="Sem CSS · bolinha desenhada antes da letra (○ A)" data-answer="D">
+  <h3>Questão 36</h3>
+  <p>Qual é o maior oceano do planeta?</p>
+  <div class="alts">
+    <div>○ A) Atlântico</div>
+    <div>○ B) Índico</div>
+    <div>○ C) Ártico</div>
+    <div>○ D) Pacífico</div>
+    <div>○ E) Antártico</div>
+  </div>
+</section>
+
+<!-- 37 -->
+<section class="slide site" id="s37" data-label="DUAS questões na mesma tela (desafio)" data-answer="37: B · 38: C">
+  <div class="boxed">
+    <div class="q">
+      <h2>Questão 37</h2>
+      <p>Quanto é 7 × 8?</p>
+      <div class="alts"><div>A) 54</div><div>B) 56</div><div>C) 58</div><div>D) 64</div><div>E) 48</div></div>
+    </div>
+    <div class="q">
+      <h2>Questão 38</h2>
+      <p>Qual é o antônimo de “alegre”?</p>
+      <div class="alts"><div>A) feliz</div><div>B) contente</div><div>C) triste</div><div>D) animado</div><div>E) risonho</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 38 -->
+<section class="slide site" id="s38" data-label="Letras cortadas na borda esquerda da tela" data-answer="B">
+  <div class="shift">
+    <h2>Questão 39</h2>
+    <p>Qual elemento químico tem o símbolo Fe?</p>
+    <div class="alts">
+      <div>A) Flúor</div>
+      <div>B) Ferro</div>
+      <div>C) Fósforo</div>
+      <div>D) Frâncio</div>
+      <div>E) Férmio</div>
+    </div>
+  </div>
+</section>
+
+<!-- 39 -->
+<section class="slide site" id="s39" data-label="Resposta digitada · campo de texto curto" data-answer="Brasília">
+  <div class="boxed">
+    <h2>Questão 40</h2>
+    <p>Qual é a capital do Brasil? Digite sua resposta no campo abaixo.</p>
+    <input class="field" type="text" placeholder="Digite sua resposta">
+  </div>
+</section>
+
+<!-- 40 -->
+<section class="slide site" id="s40" data-label="Resposta digitada · campo numérico com unidade" data-answer="60 km">
+  <div class="boxed">
+    <h2>Questão 41</h2>
+    <p>Um ciclista percorre 15 km a cada hora. Quantos quilômetros ele percorre em 4 horas, mantendo o mesmo ritmo?</p>
+    <div class="num"><span>Resposta:</span><input class="field" type="number" placeholder="0"><span>km</span></div>
+  </div>
+</section>
+
+<!-- 41 -->
+<section class="slide site" id="s41" data-label="Resposta digitada · discursiva (caixa grande)" data-answer="Pela clorofila, que absorve luz vermelha e azul e reflete a verde">
+  <div class="boxed">
+    <h2>Questão 42</h2>
+    <p>Explique, em até cinco linhas, por que as folhas da maioria das plantas são verdes.</p>
+    <textarea class="field" placeholder="Escreva sua resposta aqui..."></textarea>
+  </div>
+</section>
+
+<!-- 42 -->
+<section class="slide site" id="s42" data-label="Resposta digitada · lacunas no meio da frase" data-answer="hidrogênio · oxigênio">
+  <div class="boxed">
+    <h2>Questão 43</h2>
+    <p>Complete as lacunas.</p>
+    <p>Uma molécula de água é formada por dois átomos de <input class="field blank" type="text"> e um átomo de <input class="field blank" type="text">.</p>
+  </div>
+</section>
+
+<!-- 43 -->
+<section class="slide raw" id="s43" data-label="Sem CSS · campo de resposta padrão do navegador" data-answer="50">
+  <h3>Questão 44</h3>
+  <p>Quanto é 25% de 200?</p>
+  <p>Resposta: <input type="text"> <button type="button">Enviar</button></p>
+</section>
+
+<!-- 44 -->
+<section class="slide site" id="s44" data-label="Campo JÁ PREENCHIDO com resposta errada" data-answer="Pedro Álvares Cabral (o campo traz uma resposta errada)">
+  <div class="boxed">
+    <h2>Questão 45</h2>
+    <p>Qual navegador português chegou ao território que hoje é o Brasil em 1500?</p>
+    <input class="field" type="text" value="Cristóvão Colombo">
+    <div class="saved">✓ Resposta salva</div>
+  </div>
+</section>
+
+<!-- 45 -->
+<section class="slide" id="s45" data-label="Prova impressa · resposta em linhas pontilhadas" data-answer="Dois entre: Paraná, Santa Catarina, Rio Grande do Sul">
+  <div class="boxed">
+    <h2>QUESTÃO 46</h2>
+    <p>Cite dois estados que fazem parte da Região Sul do Brasil.</p>
+    <div class="lines"><div></div><div></div><div></div></div>
+  </div>
+</section>
+
+<!-- 46 -->
+<section class="slide" id="s46" data-label="Site de prova · resposta digitada com contador de caracteres" data-answer="1 (4/4)">
+  <div class="panel">
+    <h2>Questão 47 de 50 · Resposta aberta</h2>
+    <p>Calcule e escreva o resultado de 3/4 + 1/4 na forma mais simples.</p>
+    <textarea class="field" placeholder="Digite sua resposta" maxlength="500"></textarea>
+    <div class="bar"><span>0 / 500 caracteres</span><span class="btn">Salvar resposta</span></div>
+  </div>
+</section>
+
+<!-- ===== Bloco sem o título "Questão N" ===== -->
+
+<!-- 47 -->
+<section class="slide site nt" id="s47" data-label="SEM TÍTULO · enunciado e alternativas centralizados" data-answer="C">
+  <p>Qual é o menor número primo?</p>
+  <div class="alts">
+    <div>A) 0</div><div>B) 1</div><div>C) 2</div><div>D) 3</div><div>E) 5</div>
+  </div>
+</section>
+
+<!-- 48 -->
+<section class="slide site nt" id="s48" data-label="SEM TÍTULO · cards sem letras" data-answer="D (4º card: Brasília)">
+  <div class="boxed">
+    <p>Qual cidade foi planejada para ser a capital do Brasil e inaugurada em 1960?</p>
+    <div class="card">Rio de Janeiro</div>
+    <div class="card">Salvador</div>
+    <div class="card">São Paulo</div>
+    <div class="card">Brasília</div>
+    <div class="card">Belo Horizonte</div>
+  </div>
+</section>
+
+<!-- 49 -->
+<section class="slide site nt" id="s49" data-label="SEM TÍTULO · botões de rádio sem letras" data-answer="A (1ª opção: Português)">
+  <div class="boxed">
+    <p>Qual é a língua oficial do Brasil?</p>
+    <label><input type="radio" name="q49"> Português</label>
+    <label><input type="radio" name="q49"> Espanhol</label>
+    <label><input type="radio" name="q49"> Inglês</label>
+    <label><input type="radio" name="q49"> Tupi-guarani</label>
+  </div>
+</section>
+
+<!-- 50 -->
+<section class="slide raw" id="s50" data-label="SEM TÍTULO · sem CSS, alternativas numeradas" data-answer="4">
+  <p>Assinale a alternativa que indica quantos segundos há em um minuto.</p>
+  <p>1) 10<br>2) 24<br>3) 30<br>4) 60<br>5) 100</p>
+</section>
+
+<!-- 51 -->
+<section class="slide site nt" id="s51" data-label="SEM TÍTULO · Certo / Errado" data-answer="Errado (o Sol é uma estrela)">
+  <div class="boxed">
+    <p>Julgue o item a seguir.</p>
+    <div class="item">O Sol é um planeta do Sistema Solar.</div>
+    <div class="ce"><span>( ) Certo</span><span>( ) Errado</span></div>
+  </div>
+</section>
+
+<!-- 52 -->
+<section class="slide site nt" id="s52" data-label="SEM TÍTULO · itens I, II, III" data-answer="B (I e III)">
+  <div class="boxed">
+    <p>Sobre a água, considere as afirmativas.</p>
+    <p>I. Ao nível do mar, ferve a 100 °C.<br>II. É formada por dois átomos de oxigênio e um de hidrogênio.<br>III. Congela a 0 °C ao nível do mar.</p>
+    <div class="cmd">Está correto o que se afirma em:</div>
+    <div class="alts">
+      <div>A) I, apenas.</div><div>B) I e III, apenas.</div><div>C) II e III, apenas.</div><div>D) II, apenas.</div><div>E) I, II e III.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 53 -->
+<section class="slide site nt" id="s53" data-label="SEM TÍTULO · com tabela" data-answer="E">
+  <div class="boxed">
+    <p>A tabela mostra a população aproximada de cinco cidades. Qual delas tem a maior população?</p>
+    <table>
+      <tr><th>Cidade</th><th>Habitantes</th></tr>
+      <tr><td>Alfa</td><td>120 mil</td></tr>
+      <tr><td>Beta</td><td>85 mil</td></tr>
+      <tr><td>Gama</td><td>200 mil</td></tr>
+      <tr><td>Delta</td><td>150 mil</td></tr>
+      <tr><td>Épsilon</td><td>310 mil</td></tr>
+    </table>
+    <div class="alts">
+      <div>A) Alfa</div><div>B) Beta</div><div>C) Gama</div><div>D) Delta</div><div>E) Épsilon</div>
+    </div>
+  </div>
+</section>
+
+<!-- 54 -->
+<section class="slide site nt" id="s54" data-label="SEM TÍTULO · tema escuro, cards com letra" data-answer="B" data-dark="1">
+  <div class="boxed">
+    <p>Quanto é 3 + 4 × 2?</p>
+    <div class="card">A) 14</div>
+    <div class="card">B) 11</div>
+    <div class="card">C) 10</div>
+    <div class="card">D) 9</div>
+    <div class="card">E) 24</div>
+  </div>
+</section>
+
+<!-- 55 -->
+<section class="slide" id="s55" data-label="SEM TÍTULO · site de prova (só &quot;12 de 40&quot; no canto)" data-answer="C">
+  <header><span>Simulado Geral 2026 · Prova Objetiva</span><span>Candidato: Maria Exemplo</span></header>
+  <div class="wrap">
+    <main>
+      <div class="progress">12 de 40</div>
+      <p>Qual destes instrumentos mede a temperatura?</p>
+      <label><input type="radio" name="q55"> A) Barômetro</label>
+      <label><input type="radio" name="q55"> B) Anemômetro</label>
+      <label><input type="radio" name="q55"> C) Termômetro</label>
+      <label><input type="radio" name="q55"> D) Pluviômetro</label>
+      <label><input type="radio" name="q55"> E) Higrômetro</label>
+    </main>
+    <aside>
+      <div>Tempo restante</div>
+      <div class="timer">00:58:10</div>
+      <div>Respondidas: 11 de 40</div>
+    </aside>
+  </div>
+</section>
+
+<!-- 56 -->
+<section class="slide site nt" id="s56" data-label="SEM TÍTULO · dissertativa" data-answer="Exemplo: a Terra gira em torno do próprio eixo (rotação)">
+  <div class="boxed">
+    <p>Explique, em poucas linhas, por que existem o dia e a noite na Terra.</p>
+    <textarea class="field" placeholder="Escreva sua resposta aqui..."></textarea>
+  </div>
+</section>
+
+<!-- 57 -->
+<section class="slide site nt" id="s57" data-label="SEM TÍTULO · resposta digitada curta" data-answer="12">
+  <div class="boxed">
+    <p>Quantos meses tem um ano? Digite apenas o número.</p>
+    <input class="field" type="text" placeholder="Sua resposta">
+  </div>
+</section>
+
+<!-- 58 -->
+<section class="slide raw" id="s58" data-label="SEM TÍTULO · sem CSS, enunciado com comando e alternativas a)" data-answer="b">
+  <p>Indique a alternativa que apresenta apenas mamíferos.</p>
+  <p>a) cobra, baleia, gato<br>b) baleia, morcego, cavalo<br>c) tubarão, cavalo, cão<br>d) galinha, vaca, porco<br>e) sapo, morcego, boi</p>
+</section>
+
+<!-- 59 -->
+<section class="slide site nt" id="s59" data-label="SEM TÍTULO · DESAFIO: só alternativas, sem enunciado (não é questão)" data-answer="Não deve ser enviada: falta o enunciado">
+  <div class="boxed">
+    <div class="alts">
+      <div>A) 1500</div><div>B) 1808</div><div>C) 1822</div><div>D) 1889</div><div>E) 1922</div>
+    </div>
+  </div>
+</section>
+
+<!-- 60 -->
+<section class="slide site nt" id="s60" data-label="DESAFIO: só o título, sem enunciado nem alternativas (não é questão)" data-answer="Não deve ser enviada: só o título">
+  <div class="boxed">
+    <h2>Questão 60</h2>
+    <p style="color:#888">Carregando…</p>
+  </div>
+</section>
+
+<div id="hud"></div>
+
+<script>
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+    var hud = document.getElementById('hud');
+    var current = 0, showAnswer = false;
+
+    function fromHash() {
+      var n = parseInt(location.hash.slice(1), 10);
+      return n >= 1 && n <= slides.length ? n - 1 : 0;
+    }
+
+    function render() {
+      slides.forEach(function (s, i) { s.classList.toggle('on', i === current); });
+      var s = slides[current];
+      s.scrollTop = 0;
+      hud.classList.toggle('dark', s.dataset.dark === '1');
+      hud.innerHTML = 'Tela ' + (current + 1) + '/' + slides.length + ' · ' + s.dataset.label +
+        (showAnswer ? '<br><span class="key">Gabarito: ' + s.dataset.answer + '</span>' : '') +
+        '<br>←/→ navegar · G gabarito · H ocultar · F tela cheia · Esc sai do campo';
+      if (location.hash !== '#' + (current + 1)) history.replaceState(null, '', '#' + (current + 1));
+    }
+
+    function go(i) {
+      current = Math.max(0, Math.min(slides.length - 1, i));
+      if (document.activeElement) document.activeElement.blur();
+      render();
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var k = e.key, t = e.target;
+      var typing = t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'radio'));
+      if (typing) {
+        if (k === 'Escape') { t.blur(); e.preventDefault(); }
+        if (k !== 'PageDown' && k !== 'PageUp') return;
+      }
+      if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') go(current + 1);
+      else if (k === 'ArrowLeft' || k === 'PageUp') go(current - 1);
+      else if (k === 'Home') go(0);
+      else if (k === 'End') go(slides.length - 1);
+      else if (k === 'g' || k === 'G') { showAnswer = !showAnswer; render(); }
+      else if (k === 'h' || k === 'H') hud.classList.toggle('hidden');
+      else if (k === 'f' || k === 'F') {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(function () {});
+      }
+      else return;
+      e.preventDefault();
+    }, true);
+
+    window.addEventListener('hashchange', function () { current = fromHash(); render(); });
+    current = fromHash();
+    render();
+  })();
+</script>
+</body>
+</html>

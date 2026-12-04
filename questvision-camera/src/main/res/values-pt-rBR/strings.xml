@@ -177,7 +177,7 @@
     <string name="questvision_storage_low">Pouco espaço livre: monitoramento pausado para nenhuma captura falhar</string>
     <string name="questvision_ai_reject_busy">Outra questão está sendo analisada; tente quando ela terminar</string>
     <string name="questvision_ai_confirm_each">Enviar esta questão à OpenAI (%1$s, %2$s)? Consome créditos da sua conta: até cerca de US$ %3$s por envio (aproximado, não é um teto).</string>
-    <string name="questvision_ai_confirm_image_suffix">" Mais a imagem, que não entra na estimativa. Só o recorte da questão é enviado."</string>
+    <string name="questvision_ai_confirm_image_suffix">" Mais a imagem, que não entra na estimativa. Só o recorte da questão é enviado, ou a foto inteira quando a questão não é localizada nela."</string>
     <string name="questvision_review_back">Voltar</string>
     <string name="questvision_photo_missing">Esta foto não está mais no celular. A resposta da IA e o registro do envio foram mantidos: abra-os pelo botão da IA.</string>
     <string name="questvision_discard_refused">Não descartada: a IA está analisando esta questão. Tente de novo quando terminar.</string>
@@ -231,13 +231,15 @@
     <string name="questvision_telegram_last_sent">Último: questão %1$s enviada às %2$s</string>
     <string name="questvision_telegram_last_unknown">Último: questão %1$s às %2$s, sem resposta do Telegram (não reenviada)</string>
     <string name="questvision_telegram_last_failed">Último: questão %1$s não enviada às %2$s (%3$s)</string>
-    <string name="questvision_telegram_privacy">Só são enviados o número da questão, a letra e o texto da alternativa, nunca o enunciado nem a foto. Cada resposta é enviada uma vez, e respostas de antes de ligar o envio nunca são enviadas. O token fica criptografado neste celular.</string>
+    <string name="questvision_telegram_privacy">Só são enviados o número da questão, a letra e o texto da alternativa, nunca o enunciado. A foto só vai quando a questão está cortada ou difícil de ler, ou quando não há nenhuma (no máximo uma vez por minuto), para você ver o que a câmera vê. Cada resposta é enviada uma vez, e respostas de antes de ligar o envio nunca são enviadas. O token fica criptografado neste celular.</string>
     <string name="questvision_telegram_numbered">Questão %1$d: %2$s</string>
     <string name="questvision_telegram_unnumbered">Questão: %1$s</string>
     <string name="questvision_telegram_needs_review">%1$s (revisar)</string>
+    <string name="questvision_telegram_with_tip">%1$s\nDica: %2$s</string>
     <string name="questvision_telegram_none_correct">nenhuma alternativa correta</string>
     <string name="questvision_telegram_cannot_determine">não foi possível determinar</string>
     <string name="questvision_telegram_test">QuestVision AI: mensagem de teste. As respostas chegarão aqui.</string>
+    <string name="questvision_telegram_no_question">Nenhuma questão na foto</string>
     <string name="questvision_telegram_framing_hints">Enviar dicas de enquadramento</string>
     <string name="questvision_telegram_framing_hints_notice">Durante o monitoramento, dicas curtas como \"Enquadramento: vire ← esquerda\" ou \"sem questões\" quando a questão não é captada inteira. No máximo uma a cada 20 s (a mesma, a cada 30 s); só a dica é enviada, nunca o que está na tela. Exige o envio de respostas ao Telegram ligado.</string>
     <string name="questvision_framing_title">Enquadramento</string>

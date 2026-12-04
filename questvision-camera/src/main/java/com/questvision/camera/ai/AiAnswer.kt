@@ -24,9 +24,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.text.Normalizer
 
 /** Longest explanation kept; the prompt asks for three sentences. */
 private const val MAX_EXPLANATION_CHARS = 2_000
@@ -62,6 +64,37 @@ enum class AnswerConfidence(
     }
 }
 
+/** Longest alternative text and capture tip kept (both are shown on Telegram). */
+private const val MAX_ANSWER_TEXT_CHARS = 300
+private const val MAX_TIP_CHARS = 160
+
+/** How the model judged the photo it read (or the OCR text). */
+enum class CaptureQuality(
+    val wire: String,
+) {
+    OK("ok"),
+
+    /** Part of the question is outside the photo. */
+    CUT_OFF("cut_off"),
+
+    /** Blurred or too small to read. */
+    BLURRY("blurry"),
+
+    /** Something covers part of it: another window, the cursor, a hand. */
+    OBSTRUCTED("obstructed"),
+
+    /** A reflection gets in the way. */
+    GLARE("glare"),
+
+    /** No question in the photo. */
+    NO_QUESTION("no_question"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): CaptureQuality? = entries.firstOrNull { it.wire == value }
+    }
+}
+
 /** A validated answer, as stored in `questions.ai_response`. */
 data class AiAnswer(
     val questionNumber: Int?,
@@ -74,7 +107,29 @@ data class AiAnswer(
     val needsReview: Boolean,
     /** What was sent: text or image. Null only for answers stored without it. */
     val mode: AnalysisMode?,
-)
+    /** The chosen alternative's text as the model read it (no letter); null when there is none. */
+    val answerText: String? = null,
+    /** The model's verdict on the photo; null for answers stored before it was asked. */
+    val capture: CaptureQuality? = null,
+    /** A short tip for whoever points the phone, when [capture] isn't [CaptureQuality.OK]. */
+    val captureTip: String? = null,
+    /** The statement's first words as the model read them: what identifies the question, not its number. */
+    val statementStart: String? = null,
+) {
+    /** [statementStart] reduced to its words (lowercase, no accents or punctuation); null when empty. */
+    val statementKey: String?
+        get() =
+            statementStart
+                ?.let { Normalizer.normalize(it.lowercase(), Normalizer.Form.NFD).replace(Regex("""\p{Mn}+"""), "") }
+                ?.split(Regex("""[^a-z0-9]+"""))
+                ?.filter { it.isNotEmpty() }
+                ?.take(STATEMENT_KEY_WORDS)
+                ?.joinToString(" ")
+                ?.takeIf { it.isNotEmpty() }
+}
+
+/** Words of [AiAnswer.statementKey]: fewer than asked, so a word cut off at the end doesn't matter. */
+private const val STATEMENT_KEY_WORDS = 10
 
 private val json = Json { ignoreUnknownKeys = true }
 
@@ -115,6 +170,19 @@ fun parseAiAnswer(
             type == AnswerType.CANNOT_DETERMINE ||
             confidence == AnswerConfidence.LOW ||
             explanation.isBlank()
+
+    // Optional: answers stored before these fields existed don't have them.
+    fun optionalText(
+        key: String,
+        max: Int,
+    ): String? =
+        (root[key] as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.take(max)
+    val capture = CaptureQuality.fromWire((root["capture_status"] as? JsonPrimitive)?.contentOrNull)
     return AiAnswer(
         questionNumber = number?.takeIf { it in 0..9_999 },
         type = type,
@@ -123,6 +191,10 @@ fun parseAiAnswer(
         confidence = confidence,
         needsReview = needsReview,
         mode = mode ?: (root["input_mode"] as? JsonPrimitive)?.content?.let { m -> AnalysisMode.entries.firstOrNull { it.name == m } },
+        answerText = optionalText("answer_text", MAX_ANSWER_TEXT_CHARS)?.takeIf { type == AnswerType.SINGLE },
+        capture = capture,
+        captureTip = optionalText("capture_tip", MAX_TIP_CHARS)?.takeIf { capture != null && capture != CaptureQuality.OK },
+        statementStart = optionalText("statement_start", MAX_ANSWER_TEXT_CHARS),
     )
 }
 
@@ -143,6 +215,10 @@ fun AiAnswer.toStoredJson(): String =
         put("confidence", confidence.wire)
         put("needs_review", needsReview)
         mode?.let { put("input_mode", it.name) }
+        answerText?.let { put("answer_text", it) }
+        capture?.let { put("capture_status", it.wire) }
+        captureTip?.let { put("capture_tip", it) }
+        statementStart?.let { put("statement_start", it) }
     }.toString()
 
 /** Reads `questions.ai_response`; null when there is none or it is unreadable. */

@@ -47,7 +47,10 @@ class EncodedImage(
     override fun toString() = "EncodedImage(${width}x$height, cropped=$cropped, $byteCount bytes)"
 }
 
-/** What the image mode can send for a photo. The whole photo is never an option. */
+/**
+ * What the image mode can send for a photo: the question's region, or the whole upright photo when the
+ * region can't be found (the AI then reads past the browser and other windows on its own).
+ */
 sealed interface ImageEncoding {
     /** The question's region, ready for the request. */
     data class Encoded(
@@ -57,7 +60,7 @@ sealed interface ImageEncoding {
     /** The photo could not be read. */
     data object Unreadable : ImageEncoding
 
-    /** The question's region could not be found safely: nothing is sent, manual or automatic. */
+    /** Kept for callers and tests; [JpegQuestionImageEncoder] now sends the whole photo instead. */
     data object QuestionNotFound : ImageEncoding
 }
 
@@ -71,10 +74,10 @@ interface QuestionImageEncoder {
 }
 
 /**
- * Re-encodes the stored photo for upload: upright (EXIF), cut to the question, downscaled, JPEG. The
- * question's region comes from reading the same upright bitmap again with the on-device OCR (see
- * [questionRegion]), so the box and the pixels always match. The original file is only read, never
- * changed.
+ * Re-encodes the stored photo for upload: upright (EXIF, and turned like its text), cut to the
+ * question when its region is found, downscaled, JPEG. The region comes from reading the same upright
+ * bitmap again with the on-device OCR (see [questionRegion]), so the box and the pixels always match;
+ * without one, the whole photo goes. The original file is only read, never changed.
  */
 @Singleton
 class JpegQuestionImageEncoder
@@ -95,7 +98,7 @@ class JpegQuestionImageEncoder
                     photo.recycle()
                     throw exc
                 } catch (exc: Exception) {
-                    // No reading, no region: the automatic mode sends nothing, the manual one the whole photo.
+                    // No reading, no region: the whole photo goes.
                     null
                 }
             // Turned like the text was read (phone held sideways), so the region's box matches the pixels.
@@ -103,19 +106,15 @@ class JpegQuestionImageEncoder
                 text?.contentRotation?.takeIf { it != 0 }?.let { degrees -> rotatedForText(photo, degrees).also { photo.recycle() } }
                     ?: photo
             val found = text?.let { questionRegion(it) }
-            if (found == null) {
-                decoded.recycle()
-                return ImageEncoding.QuestionNotFound
-            }
             return withContext(Dispatchers.Default) {
                 val cut =
-                    found.let { r ->
+                    found?.let { r ->
                         val left = (r.left * decoded.width).roundToInt().coerceIn(0, decoded.width - 1)
                         val top = (r.top * decoded.height).roundToInt().coerceIn(0, decoded.height - 1)
                         val width = (r.width * decoded.width).roundToInt().coerceIn(1, decoded.width - left)
                         val height = (r.height * decoded.height).roundToInt().coerceIn(1, decoded.height - top)
                         Bitmap.createBitmap(decoded, left, top, width, height)
-                    }
+                    } ?: decoded
                 val scale = maxDimension.toFloat() / max(cut.width, cut.height)
                 val bitmap =
                     if (scale < 1f) {
@@ -136,7 +135,7 @@ class JpegQuestionImageEncoder
                         dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP),
                         width = bitmap.width,
                         height = bitmap.height,
-                        cropped = true,
+                        cropped = found != null,
                         byteCount = bytes.size,
                     )
                 if (bitmap !== cut) bitmap.recycle()

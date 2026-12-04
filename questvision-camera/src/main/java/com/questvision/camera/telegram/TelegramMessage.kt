@@ -20,6 +20,7 @@ import com.questvision.camera.R
 import com.questvision.camera.ai.AiAnswer
 import com.questvision.camera.ai.AnswerType
 import com.questvision.camera.ai.AssessmentIssue
+import com.questvision.camera.ai.CaptureQuality
 import com.questvision.camera.ai.FramingHint
 import com.questvision.camera.ai.alternativeText
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -36,9 +37,18 @@ interface TelegramTexts {
 
     fun needsReview(message: String): String
 
+    /** The message, then the AI's tip about the photo on its own line ("Dica: aproxime o celular"). */
+    fun withTip(
+        message: String,
+        tip: String,
+    ): String = message + "\n" + tip
+
     val noneCorrect: String
     val cannotDetermine: String
     val test: String
+
+    /** "Nenhuma questão na foto". */
+    val noQuestion: String
 
     /** "Enquadramento" on the first line, the short tip on the second. */
     fun framing(hint: FramingHint): String
@@ -67,9 +77,15 @@ class ResourceTelegramTexts
 
         override fun needsReview(message: String) = context.getString(R.string.questvision_telegram_needs_review, message)
 
+        override fun withTip(
+            message: String,
+            tip: String,
+        ) = context.getString(R.string.questvision_telegram_with_tip, message, tip)
+
         override val noneCorrect: String get() = context.getString(R.string.questvision_telegram_none_correct)
         override val cannotDetermine: String get() = context.getString(R.string.questvision_telegram_cannot_determine)
         override val test: String get() = context.getString(R.string.questvision_telegram_test)
+        override val noQuestion: String get() = context.getString(R.string.questvision_telegram_no_question)
 
         override fun framing(hint: FramingHint): String {
             val tip =
@@ -119,8 +135,10 @@ class ResourceTelegramTexts
     }
 
 /**
- * The message for [answer]: the question number, the letter and the alternative's text as read from
- * the screen (e.g. "Questão 2: D) GROUP BY"). Never the statement or the explanation.
+ * The message for [answer]: the question number, the letter and the alternative's text (e.g.
+ * "Questão 2: D) GROUP BY"), as the AI read it or else as the OCR did; a short answer as is. When the
+ * AI found a problem with the photo, its tip follows on a line of its own. Never the statement or
+ * the explanation.
  */
 fun telegramText(
     answer: AiAnswer,
@@ -139,12 +157,18 @@ fun telegramText(
             }
 
             AnswerType.SINGLE, AnswerType.MULTIPLE -> {
-                answer.answer.joinToString("; ") { letter ->
-                    alternativeText(ocrText, letter)?.let { "$letter) $it" } ?: letter
+                answer.answer.joinToString("; ") { label ->
+                    val text =
+                        answer.answerText?.takeIf { answer.answer.size == 1 && !it.equals(label, ignoreCase = true) }
+                            ?: alternativeText(ocrText, label)
+                    // A short answer ("Brasília", "Certo") is the whole answer; only labels get a text.
+                    if (text != null && label.length <= 2) "$label) $text" else label
                 }
             }
         }.ifBlank { texts.cannotDetermine }
     val number = answer.questionNumber ?: questionNumber
     val message = if (number != null) texts.numbered(number, body) else texts.unnumbered(body)
-    return if (answer.needsReview) texts.needsReview(message) else message
+    val reviewed = if (answer.needsReview) texts.needsReview(message) else message
+    val tip = answer.captureTip?.takeIf { answer.capture != null && answer.capture != CaptureQuality.OK }
+    return if (tip != null) texts.withTip(reviewed, tip) else reviewed
 }

@@ -46,6 +46,43 @@ class QuestionAssessmentTest {
         assertEquals(AnalysisMode.TEXT, assessment.mode)
     }
 
+    // Phase B: a question is a statement with alternatives, or a statement alone (essay or typed
+    // answer). Here no answer lines were read (cards the OCR scrambled, an open question, a title line
+    // holding the statement), but each statement asks something: the AI may read it.
+    @Test
+    fun aStatementThatAsks_withoutAnswerLines_isSendable_butNotUsable() {
+        val open =
+            assessQuestion(screen("Questão 40", "Qual é a capital do Brasil? Digite sua resposta no campo abaixo.", "Digite sua resposta"))
+        val cards =
+            assessQuestion(
+                screen("Questão 8", "Terra", "Qual é o maior planeta do Sistema Solar?", "Saturno", "Júpiter", "Netuno", "Marte"),
+            )
+        val sameLine = assessQuestion(screen("Questão 11. Qual é a raiz quadrada de 144?", "4", "6", "2"))
+        val essay = assessQuestion(screen("Explique, em até cinco linhas, por que as folhas", "da maioria das plantas são verdes."))
+
+        for (assessment in listOf(open, cards, sameLine, essay)) {
+            assertFalse(assessment.usable)
+            assertTrue(assessment.toString(), assessment.sendable)
+            assertNull(assessment.format)
+            assertEquals(AnalysisMode.IMAGE, assessment.mode)
+        }
+        assertEquals(40, open.questionNumber)
+        assertEquals(8, cards.questionNumber)
+        assertNull(essay.questionNumber)
+    }
+
+    // The title alone is never a question: not without a statement, not with alternatives only.
+    @Test
+    fun aTitleWithoutAStatement_isNotSendable() {
+        val titleOnly = assessQuestion(screen("Questão 8", "Tempo restante 01:23:45", "Próxima"))
+        val noStatement = assessQuestion(screen("Questão 1", "A) mkdir", "B) chmod", "C) grep", "D) ls", "E) cat", "14:12:04 22/10/2026"))
+        val inbox = assessQuestion(screen("Caixa de entrada (2.134)", "Reunião às 15h com a equipe de vendas", "Ver todas as mensagens"))
+
+        assertFalse(titleOnly.sendable)
+        assertFalse(noStatement.toString(), noStatement.sendable)
+        assertFalse(inbox.sendable)
+    }
+
     // 3. Incomplete: the list runs into the bottom of the screen.
     @Test
     fun alternativesEndingTheScreen_mayBeCut_andWait() {

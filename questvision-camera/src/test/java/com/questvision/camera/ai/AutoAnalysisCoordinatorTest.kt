@@ -100,7 +100,7 @@ class AutoAnalysisCoordinatorTest {
             auto.submit(q, assessment(2))
 
             assertEquals(1, client.calls)
-            assertEquals(AnalysisMode.TEXT, client.inputs.single().mode)
+            assertEquals(AnalysisMode.IMAGE, client.inputs.single().mode)
             assertEquals(AiStatus.ANSWERED, status(q))
             with(auto.state.value) {
                 assertEquals(AutoPhase.WAITING, phase)
@@ -132,8 +132,8 @@ class AutoAnalysisCoordinatorTest {
             client.gate!!.complete(Unit)
 
             assertEquals(2, client.calls)
-            assertTrue(client.inputs[0].text.contains("Questão 01"))
-            assertTrue(client.inputs[1].text.contains("Questão 02"))
+            assertTrue(client.inputs[0].text.contains("Questão 1."))
+            assertTrue(client.inputs[1].text.contains("Questão 2."))
             assertEquals(AiStatus.ANSWERED, status(first))
             assertEquals(AiStatus.ANSWERED, status(second))
         }
@@ -196,7 +196,7 @@ class AutoAnalysisCoordinatorTest {
             auto.submit(second, assessment(2))
 
             assertEquals(2, client.calls)
-            assertTrue(client.inputs[1].text.contains("Questão 02"))
+            assertTrue(client.inputs[1].text.contains("Questão 2."))
             assertEquals(AiStatus.FAILED, status(first))
             assertEquals(1, requests.rows.values.count { it.questionId == first.id })
         }
@@ -476,21 +476,95 @@ class AutoAnalysisCoordinatorTest {
             assertEquals(1, client.calls)
         }
 
-    // 3, 5: an incomplete question is never queued.
+    // Phase B: the local reading is incomplete (the last line lost), but the photo shows a question,
+    // so it goes as the image: the AI reads it and says if the photo itself is the problem.
     @Test
-    fun anIncompleteQuestion_isNotQueued() =
+    fun aQuestionTheOcrReadIncompletely_stillGoes_asTheImage() =
         runTest(dispatcher) {
-            val client = FakeAiClient(completed())
+            val client = FakeAiClient(completed(answerJson(number = 1)))
             val auto = coordinator(client, this)
             val q = question(1)
             val incomplete = assessQuestion(OcrScreens.screen(1).let { it.copy(lines = it.lines.dropLast(1)) })
 
+            assertTrue(!incomplete.usable && incomplete.sendable)
             auto.submit(q, incomplete)
-            auto.reportIncomplete(incomplete)
+
+            assertEquals(1, client.calls)
+            assertEquals(AnalysisMode.IMAGE, client.inputs.single().mode)
+            assertEquals(AiStatus.ANSWERED, status(q))
+        }
+
+    // The number alone never makes two captures the same question: another question shown with the
+    // same number (a new exam, a misread title) is sent.
+    @Test
+    fun anotherQuestionWithTheSameNumber_isStillSent() =
+        runTest(dispatcher) {
+            val client = FakeAiClient(completed(answerJson(number = 2)))
+            val auto = coordinator(client, this)
+            auto.submit(question(2, sequence = 2), assessment(2))
+
+            val q = OcrScreens.questions.getValue(2)
+            val different = q.copy(statement = "Qual protocolo envia mensagens de correio eletrônico entre servidores?")
+            val file = captures.newAutomaticCaptureFile("s1", 9, nowMs = 1_000_009L).apply { writeBytes(byteArrayOf(1)) }
+            val row =
+                repository
+                    .recordCapture(
+                        file,
+                        CaptureOrigin.AUTOMATIC,
+                        "s1",
+                        9,
+                        file.lastModified(),
+                        OcrScreens.screen(different),
+                        AiStatus.PENDING,
+                    ).getOrThrow()
+            auto.submit(row, assessQuestion(OcrScreens.screen(different)))
+
+            assertEquals(2, client.calls)
+            assertEquals(AiStatus.ANSWERED, status(row))
+        }
+
+    // A photo without any question (no title, no answer lines) is never sent.
+    @Test
+    fun aPhotoWithoutAQuestion_isNotQueued() =
+        runTest(dispatcher) {
+            val client = FakeAiClient(completed())
+            val auto = coordinator(client, this)
+            val q = question(1)
+            val nothing = QuestionAssessment(null, null, emptyMap(), setOf(AssessmentIssue.NO_ALTERNATIVES), false)
+
+            auto.submit(q, nothing)
+            auto.reportIncomplete(nothing)
 
             assertEquals(0, client.calls)
             assertEquals(0, auto.state.value.queued)
             assertTrue(auto.state.value.lastEvent is AutoEvent.Incomplete)
+        }
+
+    // Phase C: every photo goes to the AI, even of a question already answered (the user's choice);
+    // Telegram doesn't repeat the same answer (see TelegramNotifierTest). The next photo is taken only
+    // when nothing is queued or in flight.
+    @Test
+    fun everyPeriodicPhoto_isSent_andTheNextWaitsForTheAnswer() =
+        runTest(dispatcher) {
+            val client = FakeAiClient(completed(answerJson(number = 2))).apply { gate = CompletableDeferred() }
+            val auto = coordinator(client, this)
+            assertTrue(auto.readyForPhoto)
+
+            val first = question(2, sequence = 2)
+            auto.submitPhoto(first)
+            assertEquals(false, auto.readyForPhoto)
+            client.gate!!.complete(Unit)
+            assertTrue(auto.readyForPhoto)
+
+            val again = question(2, sequence = 5)
+            auto.submitPhoto(again)
+
+            assertEquals(2, client.calls)
+            assertTrue(client.inputs.all { it.mode == AnalysisMode.IMAGE })
+            assertEquals(AiStatus.ANSWERED, status(again))
+
+            auto.pause()
+            assertEquals(false, auto.readyForPhoto)
         }
 
     @Test

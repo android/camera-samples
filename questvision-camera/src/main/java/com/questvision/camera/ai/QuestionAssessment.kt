@@ -150,8 +150,19 @@ data class QuestionAssessment(
     val titled: Boolean = questionNumber != null,
     /** What tells it apart from near-identical questions; null when no question was found. */
     val signature: QuestionSignature? = null,
+    /** No answer lines, but a statement that asks something on its own: an essay or typed-answer question. */
+    val openStatement: Boolean = false,
 ) {
     val usable: Boolean get() = issues.isEmpty()
+
+    /**
+     * Whether the photo shows a question: a statement with answer lines, or a statement that asks
+     * something on its own ([openStatement], an essay question). A "Questão N" title alone never
+     * makes one. The automatic flow sends every such photo to the AI, which reads it and judges the
+     * photo itself (see [CaptureQuality]); [usable] only says whether the local reading alone was complete.
+     */
+    val sendable: Boolean
+        get() = (format != null && AssessmentIssue.NO_STATEMENT !in issues) || openStatement
 
     /**
      * Text only when the stored OCR text carries the whole question: a title marks its start (see
@@ -569,6 +580,39 @@ private fun answerGroups(
 private val INSTRUCTION =
     Regex("""\b(assinale|marque|indique|escolha|selecione|julgue|identifique|aponte)\b|\bafirmar\s+que\b""")
 
+/** A question mark that ends a sentence: at the end of the line or before a space. */
+private val ASKS = Regex("""\?(\s|$)""")
+
+/** Commands of essay and typed-answer questions ("Explique por que…", "Calcule…"), accent-free. */
+private val OPEN_COMMAND =
+    Regex(
+        """\b(explique|calcule|cite|descreva|justifique|escreva|complete|determine|responda|resolva|comente|defina|compare|analise|demonstre|redija|elabore|discorra|apresente)\b""",
+    )
+
+/**
+ * Whether [lines] hold a statement that asks something on its own: a line with a question mark ending
+ * a sentence (not a web address's "?x=") or giving an
+ * exam command, within at least [AssessmentConfig.minStatementWords] words (the line and the two
+ * above it, for wrapped text). "Questão N" itself never counts: only what follows it on its line.
+ */
+private fun hasOpenStatement(
+    lines: List<Line>,
+    config: AssessmentConfig,
+): Boolean {
+    val texts = lines.map { withoutTitle(it.text).trimEnd() }
+    return texts.indices.any { i ->
+        val normalized = stripAccents(texts[i].lowercase())
+        val asking = ASKS.containsMatchIn(texts[i]) || OPEN_COMMAND.containsMatchIn(normalized) || INSTRUCTION.containsMatchIn(normalized)
+        asking && (maxOf(0, i - 2)..i).sumOf { wordCount(texts[it]) } >= config.minStatementWords
+    }
+}
+
+/** [text] without a leading "Questão N" ("Questão 11. Qual é…" → "Qual é…"); empty for a bare title. */
+private fun withoutTitle(text: String): String {
+    val title = QUESTION_NUMBER.find(text) ?: return text
+    return text.substring(title.range.last + 1).trimStart(' ', '.', ':', '-', '–', ')')
+}
+
 /** Whether [line], right above the answers, asks for them: "…?", "…:", "…" or an exam command. */
 private fun asks(line: String): Boolean {
     val text = line.trimEnd()
@@ -643,7 +687,18 @@ fun assessQuestion(
     val lines = linesOf(text)
     val location =
         locate(lines, config)
-            ?: return QuestionAssessment(null, null, emptyMap(), setOf(AssessmentIssue.NO_ALTERNATIVES), false)
+            ?: return QuestionAssessment(
+                // No answer lines were found (an essay question, unlabeled cards misread, labels lost by
+                // the OCR). It is still a question if a statement asks something on its own; the title,
+                // if any, only numbers it (the newest one is the last).
+                questionNumber = lines.lastOrNull { kindOf(it.text).first == Kind.TITLE }?.let { kindOf(it.text).second.toIntOrNull() },
+                format = null,
+                alternatives = emptyMap(),
+                issues = setOf(AssessmentIssue.NO_ALTERNATIVES),
+                visualContent = false,
+                titled = false,
+                openStatement = hasOpenStatement(lines, config),
+            )
     val issues = HashSet(location.issues)
 
     val words = (location.start..location.end).flatMap { lines[it].words }

@@ -33,6 +33,9 @@ internal class FakeTelegramApi(
 ) : TelegramApi {
     private val queue = ArrayDeque(results.toList().ifEmpty { listOf(TelegramSendResult.Sent(1L)) })
     val sent = mutableListOf<Pair<Long, String>>()
+
+    /** Captions of the photos sent, with their sizes. */
+    val photos = mutableListOf<Pair<String, Int>>()
     var chat: TelegramChatResult = TelegramChatResult.NoMessages
 
     override suspend fun sendMessage(
@@ -41,6 +44,16 @@ internal class FakeTelegramApi(
         text: String,
     ): TelegramSendResult {
         sent += chatId to text
+        return if (queue.size > 1) queue.removeFirst() else queue.first()
+    }
+
+    override suspend fun sendPhoto(
+        token: TelegramToken,
+        chatId: Long,
+        jpeg: ByteArray,
+        caption: String,
+    ): TelegramSendResult {
+        photos += caption to jpeg.size
         return if (queue.size > 1) queue.removeFirst() else queue.first()
     }
 
@@ -57,9 +70,15 @@ internal object FakeTelegramTexts : TelegramTexts {
 
     override fun needsReview(message: String) = "$message (revisar)"
 
+    override fun withTip(
+        message: String,
+        tip: String,
+    ) = "$message\nDica: $tip"
+
     override val noneCorrect = "nenhuma alternativa correta"
     override val cannotDetermine = "não foi possível determinar"
     override val test = "teste"
+    override val noQuestion = "Nenhuma questão na foto"
 
     override fun framing(hint: FramingHint) = "Enquadramento\n${hint.name}"
 

@@ -86,6 +86,13 @@ private val NOT_SENT_PRIORITY =
 /** Monitoring this long without the image holding still sends a framing tip. */
 private const val UNSETTLED_TIP_MS = 15_000L
 
+/**
+ * While monitoring, a photo this often, each one sent to the AI as is: it reads every photo, answers,
+ * and says when the question is cut or confusing (tip and photo on Telegram) or when there is none.
+ * The next photo waits for the previous answer, so a slow reply never builds a backlog.
+ */
+internal const val PHOTO_INTERVAL_MS = 10_000L
+
 /** A recognition taking longer than this counts as failed. */
 private const val OCR_TIMEOUT_MS = 15_000L
 
@@ -143,6 +150,18 @@ class QuestVisionCameraViewModel
         // The automatic capture in flight, if any. Kept after the session stops so its late result
         // is still recognized as automatic (no review pops up) and ignored by the session.
         private var autoCapture: Pair<CaptureTicket, File>? = null
+
+        /**
+         * How often monitoring takes a photo for the AI ([PHOTO_INTERVAL_MS]). Null brings back the
+         * older trigger, a detected change of the screen, which only its tests still use.
+         */
+        internal var photoIntervalMs: Long? = PHOTO_INTERVAL_MS
+
+        // The periodic photo in flight (sequence, file), when the last one was taken (frame clock), and
+        // the session's count. Like [autoCapture], a late result after the session stopped is deleted.
+        private var periodicPhoto: Pair<Int, File>? = null
+        private var lastPhotoAtMs: Long? = null
+        private var photoSequence = 0
 
         init {
             // Requests run in this scope: leaving the screen cancels one in flight (recorded as such).
@@ -217,6 +236,8 @@ class QuestVisionCameraViewModel
                     val startedAt = System.currentTimeMillis()
                     val label = formatSessionLabel(startedAt)
                     sessionLabel = label
+                    lastPhotoAtMs = null
+                    photoSequence = 0
                     viewModelScope.launch { questionRepository.startSession(label, startedAt) }
                     // Only this session's questions may be analyzed, within the limits; real requests
                     // also need the consent given for this very session.
@@ -385,6 +406,10 @@ class QuestVisionCameraViewModel
                 _uiState.value = state.copy(notice = Notice.STORAGE_LOW).withMonitoring()
                 return
             }
+            photoIntervalMs?.let { interval ->
+                takePeriodicPhoto(state, frame.timestampMs, interval)
+                return
+            }
             val canCaptureNow = state.pendingCapture == null && state.cameraStatus == CameraStatus.ACTIVE
             val startedNanos = System.nanoTime()
             val ticket = monitoringSession.onFrame(frame, canCaptureNow)
@@ -402,6 +427,54 @@ class QuestVisionCameraViewModel
             autoCaptureRequestedAtNanos = System.nanoTime()
             Log.i(DETECTION_TAG, "auto capture #${ticket.sequence} requested -> ${file.name} because ${decisionReason()}")
             _uiState.value = state.copy(pendingCapture = file).withMonitoring()
+        }
+
+        /**
+         * Takes the next periodic photo when it is due ([intervalMs] after the last one, by the frames'
+         * clock) and the AI is free to take it at once (see AutoAnalysisCoordinator.readyForPhoto):
+         * nothing waits in line, and nothing is photographed while sending is paused or stopped.
+         */
+        private fun takePeriodicPhoto(
+            state: QuestVisionCameraUiState.Previewing,
+            nowMs: Long,
+            intervalMs: Long,
+        ) {
+            val last = lastPhotoAtMs
+            val due = last == null || nowMs - last >= intervalMs || nowMs < last
+            val free = state.pendingCapture == null && state.cameraStatus == CameraStatus.ACTIVE && periodicPhoto == null
+            if (!monitoringSession.state.isAnalyzing || !due || !free || !autoAnalysis.readyForPhoto) {
+                _uiState.value = state.withMonitoring()
+                return
+            }
+            lastPhotoAtMs = nowMs
+            val label = sessionLabel ?: formatSessionLabel(System.currentTimeMillis()).also { sessionLabel = it }
+            val sequence = ++photoSequence
+            val file = captureRepository.newAutomaticCaptureFile(label, sequence)
+            periodicPhoto = sequence to file
+            Log.i(DETECTION_TAG, "periodic photo #$sequence requested -> ${file.name}")
+            _uiState.value = state.copy(pendingCapture = file).withMonitoring()
+        }
+
+        /** A periodic photo on disk: recorded and handed to the AI as is (no local reading or check). */
+        private fun onPeriodicPhotoSaved(
+            sequence: Int,
+            file: File,
+        ) {
+            viewModelScope.launch {
+                val complete = captureRepository.isCompleteCapture(file)
+                monitoringSession.countPeriodicPhoto(saved = complete)
+                updatePreviewing {
+                    it.copy(pendingCapture = null, notice = if (!complete) Notice.CAPTURE_FAILED else it.notice).withMonitoring()
+                }
+                // Incomplete, or the session ended meanwhile: never kept.
+                if (!complete || (!monitoringSession.state.isAnalyzing && monitoringSession.state != MonitoringState.PAUSED)) {
+                    captureRepository.delete(file)
+                    return@launch
+                }
+                val row = record(file, CaptureOrigin.AUTOMATIC, sessionLabel, sequence, ocr = null, AiStatus.PENDING) ?: return@launch
+                autoAnalysis.submitPhoto(row)
+                onCaptureStored()
+            }
         }
 
         // Since when the image hasn't settled during monitoring (null while still or not monitoring).
@@ -427,6 +500,11 @@ class QuestVisionCameraViewModel
         }
 
         override fun onCaptureSaved(file: File) {
+            periodicPhoto?.takeIf { it.second == file }?.let { (sequence, _) ->
+                periodicPhoto = null
+                onPeriodicPhotoSaved(sequence, file)
+                return
+            }
             val auto = autoCapture?.takeIf { it.second == file }
             if (auto == null) {
                 // Manual capture: show it so the user can keep or discard it. Recorded without OCR and
@@ -505,7 +583,7 @@ class QuestVisionCameraViewModel
                             text?.let {
                                 // The signature keeps near-identical questions ("correta" / "incorreta") apart.
                                 val signed = TextFingerprint(it.lines, assessment?.signature)
-                                monitoringSession.onTextRecognized(ticket, signed, complete = assessment?.usable == true)
+                                monitoringSession.onTextRecognized(ticket, signed, complete = assessment?.sendable == true)
                             }
                         decided = true
                         when {
@@ -533,10 +611,11 @@ class QuestVisionCameraViewModel
         }
 
         /**
-         * Applies a verified photo: a complete new question is recorded and handed to the automatic
-         * analysis, unless the AI already saw it (then the fresh photo is dropped, like a duplicate of
-         * this session); an incomplete one is recorded for manual use, not sent, and a better capture
-         * of it is awaited; duplicates and unreadable photos are deleted.
+         * Applies a verified photo: a new photo showing a question (a title or answer lines, even if the
+         * local reading is incomplete) is recorded and handed to the automatic analysis, which sends the
+         * photo to the AI, unless the AI already saw it (then the fresh photo is dropped, like a
+         * duplicate of this session); one without any question is recorded for manual use and not
+         * sent; duplicates and unreadable photos are deleted.
          */
         private suspend fun applyDecision(
             ticket: CaptureTicket,
@@ -557,8 +636,9 @@ class QuestVisionCameraViewModel
                 }
                 val row = record(file, CaptureOrigin.AUTOMATIC, sessionLabel, ticket.sequence, recognized, AiStatus.PENDING)
                 if (row != null && assessment != null) {
-                    if (assessment.usable) {
-                        framing.report(null)
+                    if (assessment.sendable) {
+                        // The AI reads the photo and judges it; a local tip would only repeat (or contradict) it.
+                        if (assessment.usable) framing.report(null)
                         notify(Notice.AUTO_CAPTURE_SAVED)
                         autoAnalysis.submit(row, assessment)
                     } else {
@@ -598,6 +678,11 @@ class QuestVisionCameraViewModel
         }
 
         override fun onCaptureFailed(file: File) {
+            periodicPhoto?.takeIf { it.second == file }?.let {
+                periodicPhoto = null
+                monitoringSession.countPeriodicPhoto(saved = false)
+                Log.i(DETECTION_TAG, "periodic photo ${file.name} failed")
+            }
             autoCapture?.takeIf { it.second == file }?.let { auto ->
                 autoCapture = null
                 monitoringSession.onCaptureFinished(auto.first, success = false)

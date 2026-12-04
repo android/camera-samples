@@ -133,9 +133,15 @@ class QuestVisionCameraViewModelTest {
 
     private val status = RecordingStatus()
 
+    /**
+     * A ViewModel as the app builds it. [photoIntervalMs] null (the default here) keeps the older
+     * trigger, a detected change of the screen, which most tests below exercise; the app itself takes
+     * a photo every [PHOTO_INTERVAL_MS].
+     */
     private fun newViewModel(
         allowRequests: Boolean = false,
         autoSend: Boolean = false,
+        photoIntervalMs: Long? = null,
     ) = CaptureRepository(root, dispatcher)
         .let { captures ->
             val repository = QuestionRepository(dao, requests, DirectTransactions, captures, dispatcher)
@@ -149,6 +155,7 @@ class QuestVisionCameraViewModelTest {
                 status,
             )
         }.apply {
+            this.photoIntervalMs = photoIntervalMs
             onCameraStatusChanged(CameraStatus.ACTIVE)
         }
 
@@ -176,6 +183,60 @@ class QuestVisionCameraViewModelTest {
     private fun QuestVisionCameraViewModel.cameraSaves(file: File) {
         file.writeBytes(ByteArray(64) { it.toByte() })
         onCaptureSaved(file)
+    }
+
+    // Phase C: a photo every 10 s, each one to the AI as is, even of the same screen.
+    @Test
+    fun periodicPhotos_goToTheAi_every10Seconds() {
+        val viewModel = newViewModel(allowRequests = true, photoIntervalMs = PHOTO_INTERVAL_MS)
+        viewModel.startMonitoring()
+        viewModel.confirmRealSession()
+
+        fun frameAt(ms: Long) = viewModel.onFrameAnalyzed(SyntheticScreens.frame(SyntheticScreens.question(1), ms))
+        frameAt(clockMs)
+        val first = viewModel.state.pendingCapture!!
+        assertTrue(first.name, first.name.contains("_auto_${viewModel.state.session}_1"))
+        viewModel.cameraSaves(first)
+
+        assertEquals(1, client.calls)
+        assertEquals(AnalysisMode.IMAGE, client.inputs.single().mode)
+        assertNull(viewModel.state.review)
+
+        frameAt(clockMs + 5_000)
+        assertNull(viewModel.state.pendingCapture)
+
+        frameAt(clockMs + PHOTO_INTERVAL_MS)
+        viewModel.cameraSaves(viewModel.state.pendingCapture!!)
+
+        assertEquals(2, client.calls)
+        assertEquals(2, dao.questions.size)
+        assertTrue(dao.questions.all { it.aiStatus == AiStatus.ANSWERED })
+        assertEquals(2, viewModel.state.monitoringStats.capturesSaved)
+    }
+
+    // The next photo waits for the previous answer (no backlog of old screens), and none is taken
+    // while sending can't happen (here: real requests not allowed), so nothing piles up unsent.
+    @Test
+    fun noPeriodicPhoto_whileAnAnswerIsAwaited_orWhileSendingIsOff() {
+        val viewModel = newViewModel(allowRequests = true, photoIntervalMs = PHOTO_INTERVAL_MS)
+        viewModel.startMonitoring()
+        viewModel.confirmRealSession()
+        client.gate = CompletableDeferred()
+
+        fun frameAt(ms: Long) = viewModel.onFrameAnalyzed(SyntheticScreens.frame(SyntheticScreens.question(1), ms))
+        frameAt(clockMs)
+        viewModel.cameraSaves(viewModel.state.pendingCapture!!)
+        frameAt(clockMs + 15_000)
+        assertNull(viewModel.state.pendingCapture)
+
+        client.gate!!.complete(Unit)
+        frameAt(clockMs + 16_000)
+        assertTrue(viewModel.state.pendingCapture != null)
+
+        val off = newViewModel(allowRequests = false, photoIntervalMs = PHOTO_INTERVAL_MS)
+        off.startMonitoring()
+        off.onFrameAnalyzed(SyntheticScreens.frame(SyntheticScreens.question(1), clockMs))
+        assertNull(off.state.pendingCapture)
     }
 
     @Test
@@ -528,7 +589,8 @@ class QuestVisionCameraViewModelTest {
             assertEquals(listOf("C"), lastAnswer!!.answer)
             assertEquals("DNS", lastAnswer!!.alternativeText)
         }
-        assertEquals(AnalysisMode.TEXT, client.inputs.first().mode)
+        // Phase B: automatic captures always go as the photo.
+        assertEquals(AnalysisMode.IMAGE, client.inputs.first().mode)
     }
 
     // 2: the same question in a later session: the AI already saw it, so nothing is sent or kept.
@@ -558,9 +620,10 @@ class QuestVisionCameraViewModelTest {
         assertTrue(viewModel.state.autoAnalysis.lastEvent is AutoEvent.AlreadyAnalyzed)
     }
 
-    // 3 + 5: an incomplete question is kept for manual use but never sent.
+    // Phase B: a question the OCR read incompletely still goes, as the photo: the AI reads it and, if
+    // the photo is the problem, its tip reaches Telegram with the answer. No local "not sent" notice.
     @Test
-    fun anIncompleteQuestion_isKept_butNotSent() {
+    fun anIncompleteQuestion_goesAsThePhoto() {
         val viewModel = newViewModel(allowRequests = true)
         viewModel.startMonitoring()
         viewModel.confirmRealSession()
@@ -568,12 +631,11 @@ class QuestVisionCameraViewModelTest {
 
         viewModel.cameraSaves(viewModel.showUntilCaptureRequested(seed = 1, text = cut))
 
-        assertEquals(0, client.calls)
-        assertEquals(Notice.INCOMPLETE_SAVED, viewModel.state.notice)
-        // The user, at the computer, hears that question 1 wasn't sent and why.
-        assertEquals(1, status.notSent.single().first)
-        assertEquals(AiStatus.PENDING, dao.questions.single().aiStatus)
-        assertTrue(viewModel.state.autoAnalysis.lastEvent is AutoEvent.Incomplete)
+        assertEquals(1, client.calls)
+        assertEquals(AnalysisMode.IMAGE, client.inputs.single().mode)
+        assertEquals(Notice.AUTO_CAPTURE_SAVED, viewModel.state.notice)
+        assertTrue(status.notSent.isEmpty())
+        assertEquals(AiStatus.ANSWERED, dao.questions.single().aiStatus)
     }
 
     // The app as shipped: real automatic requests are locked, so a validated question waits for "Analisar".

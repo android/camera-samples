@@ -69,6 +69,52 @@ class AiAnswerTest {
     }
 
     @Test
+    fun theAnswerText_andTheVerdictOnThePhoto_areParsed_andStored() {
+        val answer =
+            parseAiAnswer(
+                answerJson(answerText = " R$ 92,00 ", capture = "blurry", tip = "Aproxime o celular da tela"),
+                AnalysisMode.IMAGE,
+            )!!
+
+        assertEquals("R$ 92,00", answer.answerText)
+        assertEquals(CaptureQuality.BLURRY, answer.capture)
+        assertEquals("Aproxime o celular da tela", answer.captureTip)
+        // A usable answer from an imperfect photo is not forced into review.
+        assertFalse(answer.needsReview)
+        assertEquals(answer, storedAiAnswer(answer.toStoredJson()))
+    }
+
+    @Test
+    fun theStatementsFirstWords_identifyTheQuestion_notItsNumber() {
+        val a = parseAiAnswer(answerJson(number = 1, statementStart = "Um produto custava R$ 80,00 e teve um aumento de 15%."))!!
+        val b = parseAiAnswer(answerJson(number = 7, statementStart = "um  produto custava R$ 80,00, e teve um aumento"))!!
+        val other = parseAiAnswer(answerJson(number = 1, statementStart = "Em que ano foi proclamada a Independência do Brasil?"))!!
+
+        assertEquals("um produto custava r 80 00 e teve um aumento", a.statementKey)
+        assertEquals(a.statementKey, b.statementKey)
+        assertTrue(a.statementKey != other.statementKey)
+        assertNull(parseAiAnswer(answerJson(statementStart = " "))!!.statementKey)
+        assertEquals(a, storedAiAnswer(a.toStoredJson()))
+    }
+
+    @Test
+    fun answersStoredBeforeTheNewFields_stillParse_andEmptyOrIrrelevantOnesAreDropped() {
+        val old = parseAiAnswer(answerJson())!!
+        assertNull(old.answerText)
+        assertNull(old.capture)
+        assertNull(old.captureTip)
+
+        val ok = parseAiAnswer(answerJson(answerText = "", capture = "ok", tip = "Aproxime o celular"))!!
+        assertNull(ok.answerText)
+        assertEquals(CaptureQuality.OK, ok.capture)
+        assertNull(ok.captureTip)
+        // Several letters: no single alternative's text.
+        assertNull(parseAiAnswer(answerJson(type = "multiple", answer = listOf("A", "B"), answerText = "x"))!!.answerText)
+        // An unknown verdict is ignored, not fatal.
+        assertNull(parseAiAnswer(answerJson(capture = "sideways"))!!.capture)
+    }
+
+    @Test
     fun invalidOrIncompleteOutput_isRejected() {
         assertNull(parseAiAnswer("not json"))
         assertNull(parseAiAnswer("""{"answer_type":"single","answer":["A"]}"""))
